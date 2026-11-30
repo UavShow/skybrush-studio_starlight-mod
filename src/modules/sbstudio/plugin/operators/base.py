@@ -13,6 +13,7 @@ from bpy_extras.io_utils import ExportHelper
 from numpy import array, floating
 from numpy.typing import NDArray
 
+from sbstudio.api.errors import SkybrushStudioAPIError
 from sbstudio.model.file_formats import FileFormat
 from sbstudio.model.light_program import LightProgram
 from sbstudio.model.point import Point3D
@@ -23,6 +24,7 @@ from sbstudio.plugin.actions import (
     ensure_f_curve_exists_for_data_path_and_index,
 )
 from sbstudio.plugin.errors import StoryboardValidationError
+from sbstudio.plugin.model.drone_groups import DroneGroupsProperties, get_drone_groups
 from sbstudio.plugin.model.formation import (
     add_points_to_formation,
     get_markers_from_formation,
@@ -139,6 +141,35 @@ class StoryboardEntryOperator(Operator):
     def execute_on_storyboard_entry(
         self, entry: StoryboardEntry | None, context: Context
     ):
+        raise NotImplementedError
+
+
+class DroneGroupOperator(Operator):
+    """Operator mixin that allows an operator to be executed if we have a
+    selected drone group in the drone groups panel.
+    """
+
+    @classmethod
+    def poll(cls, context: Context):
+        return (
+            context.scene.skybrush
+            and context.scene.skybrush.drone_groups
+            and context.scene.skybrush.drone_groups.active_group
+        )
+
+    def execute(self, context: Context):
+        drone_groups = get_drone_groups(context=context)
+
+        group = drone_groups.active_group
+        if group is None:
+            self.report({"ERROR"}, "No drone group selected")
+            return {"CANCELLED"}
+
+        return self.execute_on_drone_group(group, drone_groups, context)
+
+    def execute_on_drone_group(
+        self, group: Collection, drone_groups: DroneGroupsProperties, context: Context
+    ) -> set[str]:
         raise NotImplementedError
 
 
@@ -277,6 +308,9 @@ class DynamicMarkerCreationOperator(FormationOperator):
         # Construct the trajectory and light program to set
         try:
             trajectories_and_lights = self._create_trajectories(context)
+        except SkybrushStudioAPIError:
+            # No need to report, already handled internally
+            return {"CANCELLED"}
         except RuntimeError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
@@ -394,7 +428,10 @@ class DynamicMarkerCreationOperator(FormationOperator):
                     pixels.extend(list(color.as_vector()) * (j_next - j_last))
                     j_last = j_next
                     color = next_color
-                pixels.extend(list(color.as_vector()))
+                if j_next < duration:
+                    pixels.extend(list(color.as_vector()))
+                else:
+                    pixels[-4:] = list(color.as_vector())
             image.pixels.foreach_set(pixels)
             image.pack()
 
@@ -437,6 +474,9 @@ class StaticMarkerCreationOperator(FormationOperator):
         # Construct the point set
         try:
             points_and_colors = self._create_points(context)
+        except SkybrushStudioAPIError:
+            # No need to report, already handled internally
+            return {"CANCELLED"}
         except RuntimeError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}

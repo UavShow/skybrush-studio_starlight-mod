@@ -1009,7 +1009,7 @@ class ReturnToHomeOperator(StoryboardOperator):
 
 
         storyboard.add_new_entry(
-            formation=create_formation("Return to home", target),
+            formation=create_formation("Return to home", target, generated=True),
             frame_start=end_of_rth,
             duration=0,
             select=True,
@@ -1058,7 +1058,7 @@ class ReturnToHomeOperator(StoryboardOperator):
 
 
         entry = storyboard.add_new_entry(
-            formation=create_formation("Smart return to home", source),
+            formation=create_formation("Smart return to home", source, generated=True),
             frame_start=self.start_frame,
             duration=int(ceil((plan.duration + land_duration) * fps)),
             select=True,
@@ -1200,7 +1200,7 @@ class ReturnToHomeOperator(StoryboardOperator):
             return False
 
         entry = storyboard.add_new_entry(
-            formation=create_formation(name, source),
+            formation=create_formation(name, source, generated=True),
             frame_start=start_frame,
             duration=int(ceil((plan.duration + land_duration) * fps)),
             select=True,

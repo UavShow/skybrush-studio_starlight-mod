@@ -93,9 +93,9 @@ class ScheduleOverride(PropertyGroup):
     def label(self) -> str:
         parts: list[str] = [f"@{self.index}"]
         if self.pre_delay != 0:
-            parts.append(f"dep {self.pre_delay}")
+            parts.append(bpy.app.translations.pgettext_iface("dep {frames}").format(frames=self.pre_delay))
         if self.post_delay != 0:
-            parts.append(f"arr {self.post_delay}")
+            parts.append(bpy.app.translations.pgettext_iface("arr {frames}").format(frames=self.post_delay))
         return " | ".join(parts)
 
 
@@ -146,6 +146,12 @@ class StoryboardEntryPurpose(_StoryboardEntryPurposeMixin, enum.Enum):
         return (self.name, self.ui_name, "", self.order)
 
 
+def _sync_light_group_times(entry, context):
+    scene = entry.id_data
+    if scene == context.scene and scene.skybrush.light_effects.entries:
+        scene.skybrush.storyboard._regenerate_entries_or_transitions()
+
+
 class StoryboardEntry(PropertyGroup):
     """Blender property group representing a single entry in the storyboard
     of the drone show.
@@ -181,12 +187,14 @@ class StoryboardEntry(PropertyGroup):
     frame_start = IntProperty(
         name="Start Frame",
         description="Frame when this formation should start in the show",
+        update=_sync_light_group_times,
         default=0,
         options=set(),
     )
     duration = IntProperty(
         name="Duration",
         description="Duration of this formation",
+        update=_sync_light_group_times,
         min=1,
         default=1,
         options=set(),
@@ -317,9 +325,9 @@ class StoryboardEntry(PropertyGroup):
     mapping = StringProperty(
         name="Mapping",
         description=(
-            "Mapping where the i-th element is the index of the drone that "
-            "marker i was matched to in the storyboard entry, or -1 if the "
-            "marker is unmatched."
+            "Mapping where the i-th element is the index of the marker that "
+            "the i-th drone was matched to in the storyboard entry, or None "
+            "if the drone is unmatched."
         ),
         default="",
         options={"HIDDEN"},
@@ -419,8 +427,8 @@ class StoryboardEntry(PropertyGroup):
         return result
 
     def get_mapping(self) -> Mapping | None:
-        """Returns the mapping of the markers in the storyboard entry to drone
-        indices, or ``None`` if there is no mapping yet.
+        """Returns the mapping of drone indices to the indices of the markers in the
+        storyboard entry, or ``None`` if there is no mapping yet.
         """
         if self._decoded_mapping is None:
             encoded_mapping = self.mapping.strip()
@@ -451,13 +459,13 @@ class StoryboardEntry(PropertyGroup):
         )
 
     def update_mapping(self, mapping: Mapping | None) -> None:
-        """Updates the mapping of the markers in the storyboard entry to drone
-        indices.
+        """Updates the mapping of drone indices to the indices of the markers in the
+        storyboard entry.
 
         Arguments:
-            mapping: mapping where the i-th item contains the index of the drone
-                that the i-th marker was mapped to, or -1 if the marker is
-                 unmapped. You can also pass ``None`` to clear the entire mapping.
+            mapping: mapping where the i-th item contains the index of the marker
+                that the i-th drone was mapped to, or ``None`` if the drone is
+                unmapped. You can also pass ``None`` to clear the entire mapping.
         """
         if mapping is None:
             self.mapping = ""
@@ -477,6 +485,11 @@ class StoryboardEntryOrTransition(PropertyGroup):
     name = StringProperty(name="name")
     frame_start = IntProperty(name="Start frame")
     frame_end = IntProperty(name="End frame")
+    expanded = BoolProperty(default=False)
+    section_id = StringProperty(options=set())
+    display_name = StringProperty(name="Group Name")
+    group_removed = BoolProperty(default=False)
+
 
     def update_from(self, other) -> None:
         """Updates a storyboard or transition from another instance."""
@@ -770,7 +783,7 @@ class Storyboard(PropertyGroup, ListMixin[StoryboardEntry]):
 
         return closest
 
-    def get_mapping_at_frame(self, frame: int):
+    def get_mapping_at_frame(self, frame: int) -> Mapping | None:
         """Returns the mapping of drones at a given frame based on mappings
         stored in formations.
 
@@ -989,23 +1002,41 @@ class Storyboard(PropertyGroup, ListMixin[StoryboardEntry]):
                 )
 
     def _on_active_entry_moving_down(self, this_entry, next_entry) -> bool:
-        pad = next_entry.frame_start - this_entry.frame_end
-
-        this_entry.frame_start, next_entry.frame_start = (
-            this_entry.frame_start + next_entry.duration + pad,
-            this_entry.frame_start,
-        )
-
-        return True
+        return self._swap_entry_times(this_entry, next_entry)
 
     def _on_active_entry_moving_up(self, this_entry, prev_entry) -> bool:
-        pad = this_entry.frame_start - prev_entry.frame_end
+        return self._swap_entry_times(prev_entry, this_entry)
 
-        this_entry.frame_start, prev_entry.frame_start = (
-            prev_entry.frame_start,
-            prev_entry.frame_start + this_entry.duration + pad,
-        )
+    def _swap_entry_times(self, first, second) -> bool:
+        gap = second.frame_start - first.frame_end - 1
+        starts = {second.id: first.frame_start,
+                  first.id: first.frame_start + second.duration + gap}
+        intervals = {}
+        for entry in self.entries:
+            if entry.formation is None:
+                continue
+            delta = starts.get(entry.id, entry.frame_start) - entry.frame_start
+            span = (entry.frame_start, entry.frame_end, delta)
+            # Collection membership and transform parenting are independent.
+            # Visit each ancestor once per entry, even for a shared rig.
+            members = set(entry.formation.all_objects)
+            objects = set(members)
+            for obj in members:
+                parent = obj.parent
+                while parent is not None and parent not in objects:
+                    objects.add(parent)
+                    parent = parent.parent
+            for obj in objects:
+                data = obj.data
+                for owner in (obj, data, getattr(data, "shape_keys", None)):
+                    if owner and getattr(owner, "animation_data", None):
+                        intervals.setdefault(owner, set()).add(span)
 
+        # Publish both times together so light and formation owners are shifted
+        # once against the same pre-swap timeline.
+        first["frame_start"] = starts[first.id]
+        second["frame_start"] = starts[second.id]
+        self._regenerate_entries_or_transitions(intervals)
         return True
 
     def _sort_entries(self) -> None:
@@ -1013,30 +1044,43 @@ class Storyboard(PropertyGroup, ListMixin[StoryboardEntry]):
         # Sort the items in the storyboard itself
         sort_collection(self.entries, key=StoryboardEntry.sort_key)
 
-    def _regenerate_entries_or_transitions(self) -> None:
+    def _regenerate_entries_or_transitions(self, intervals=None) -> None:
         """Regenerates the entries or transitions list."""
+        previous = {item.section_id or item.name: (item.name, item.expanded, item.group_removed, item.display_name)
+                    for item in self.entries_or_transitions}
+        ordered = sorted(self.entries, key=StoryboardEntry.sort_key)
+        renamed = {}
         self.entries_or_transitions.clear()
-        for prev, next in consecutive_pairs(self.entries):
-            # add entry
+
+        def add(key, name, start, end):
             item = self.entries_or_transitions.add()
-            item.name = prev.name
-            item.frame_start = prev.frame_start
-            item.frame_end = prev.frame_end
-            # add transition
-            item = self.entries_or_transitions.add()
-            item.name = f"{prev.name} -> {next.name}"
-            item.frame_start = prev.frame_end
-            item.frame_end = next.frame_start
-        # add last entry
-        if self.last_entry:
-            item = self.entries_or_transitions.add()
-            item.name = self.last_entry.name
-            item.frame_start = self.last_entry.frame_start
-            item.frame_end = self.last_entry.frame_end
+            item.section_id = key
+            item.name = name
+            item.frame_start = start
+            item.frame_end = end
+            state = previous.get(key) or previous.get(name)
+            if state:
+                old_name, item.expanded, item.group_removed, item.display_name = state
+                if old_name != name:
+                    renamed[old_name] = name
+
+        for index, entry in enumerate(ordered):
+            add(entry.id, entry.name, entry.frame_start, entry.frame_end)
+            if index + 1 < len(ordered):
+                following = ordered[index + 1]
+                add(f"{entry.id}:{following.id}", f"{entry.name} -> {following.name}",
+                    entry.frame_end, following.frame_start)
+
+        for effect in self.id_data.skybrush.light_effects.entries:
+            new_name = renamed.get(effect.storyboard_entry_or_transition_selection)
+            if new_name:
+                # Preserve the previous interval until the timing update below.
+                effect["storyboard_entry_or_transition_selection"] = new_name
+                effect.storyboard_entry_or_transition.name = new_name
 
         # There is no explicit callback for light effects to hook
         # to storyboard changes, so we need to update here
-        bpy.context.scene.skybrush.light_effects.update_from_storyboard(bpy.context)
+        bpy.context.scene.skybrush.light_effects.update_from_storyboard(bpy.context, intervals)
 
 
 @with_context

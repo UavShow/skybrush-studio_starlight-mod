@@ -1,3 +1,4 @@
+from .drone_groups import DroneGroupsPanel
 from .export import ExportPanel
 from .drone_max_tools import DroneMaxAnimationAssistancePanel
 from .formations import FormationsPanel
@@ -16,6 +17,7 @@ from .transition_editor import (
 )
 
 __all__ = (
+    "DroneGroupsPanel",
     "DroneShowAddonObjectPropertiesPanel",
     "DroneMaxAnimationAssistancePanel",
     "ExportPanel",

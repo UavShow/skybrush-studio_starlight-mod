@@ -1,11 +1,9 @@
-from .formations_panel import (
-    FormationsPanelProperties,
-)
-from .formations_panel import (
-    get_overlay as get_formation_order_overlay,
-)
+from .drone_groups import DroneGroupsProperties
+from .formations_panel import FormationsPanelProperties
+from .formations_panel import get_overlay as get_formation_order_overlay
 from .global_settings import DroneShowAddonGlobalSettings
 from .led_control import LEDControlPanelProperties
+from .led_control import get_overlay as get_led_control_overlay
 from .light_effects import ColorFunctionProperties, LightEffect, LightEffectCollection
 from .object_props import DroneShowAddonObjectProperties
 from .pyro_control import PyroControlPanelProperties
@@ -22,6 +20,7 @@ from .storyboard import (
 )
 
 __all__ = (
+    "DroneGroupsProperties",
     "DroneShowAddonFileSpecificSettings",
     "DroneShowAddonGlobalSettings",
     "DroneShowAddonObjectProperties",
@@ -38,6 +37,7 @@ __all__ = (
     "StoryboardEntryOrTransition",
     "Storyboard",
     "get_formation_order_overlay",
+    "get_led_control_overlay",
     "get_pyro_effects_overlay",
     "get_safety_check_overlay",
 )

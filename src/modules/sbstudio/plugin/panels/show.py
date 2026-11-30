@@ -36,3 +36,6 @@ class ShowPanel(Panel):
         col.prop(settings, "longitude_of_show_origin", text="Longitude")
         col.prop(settings, "show_orientation", text="X+ axis orientation")
         col.enabled = settings.use_show_origin_and_orientation
+
+        from sbstudio.plugin.site_map import draw
+        draw(layout, context)

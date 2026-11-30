@@ -200,7 +200,7 @@ def _run_hover_test(
 
     # Add a new storyboard entry for the hover test
     entry = storyboard.add_new_entry(
-        formation=create_formation(entry_name, source),
+        formation=create_formation(entry_name, source, generated=True),
         frame_start=op.start_frame,
         duration=int(ceil(total_duration * fps)),
         select=True,
@@ -812,7 +812,7 @@ def _run_formation_hover_test(
 
     # Add a new storyboard entry for the formation hover test
     entry = storyboard.add_new_entry(
-        formation=create_formation("Formation hover test", source),
+        formation=create_formation("Formation hover test", source, generated=True),
         frame_start=op.start_frame,
         duration=int(ceil(total_duration * fps)),
         select=True,

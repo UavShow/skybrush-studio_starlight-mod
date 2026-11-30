@@ -1,5 +1,6 @@
 """Blender operators registered by Skybrush Studio for Blender."""
 
+from .add_drones_selected_to_drone_group import AddSelectedDronesToDroneGroupOperator
 from .add_markers_from_qr_code import AddMarkersFromQRCodeOperator
 from .add_markers_from_static_csv import AddMarkersFromStaticCSVOperator
 from .add_markers_from_svg import AddMarkersFromSVGOperator
@@ -7,9 +8,30 @@ from .add_markers_from_zipped_csv import AddMarkersFromZippedCSVOperator
 from .add_markers_from_zipped_dss import AddMarkersFromZippedDSSOperator
 from .append_formation_to_storyboard import AppendFormationToStoryboardOperator
 from .apply_color import ApplyColorsToSelectedDronesOperator
+from .clear_drone_group import ClearDroneGroupOperator
+from .create_drone_group import CreateDroneGroupOperator
 from .create_formation import CreateFormationOperator
 from .create_global_light_effect import CreateOrSelectGlobalLightEffectOperator
-from .create_light_effect import CreateLightEffectOperator
+from .create_light_effect import (
+    ChangeLightEffectGroupPageOperator,
+    ApplySwatchOperator,
+    AddLightSwatchOperator,
+    RemoveLightSwatchOperator,
+    SaveLightFavoriteOperator,
+    LoadLightFavoriteOperator,
+    DeleteLightFavoriteOperator,
+    SaveGroupFavoriteOperator,
+    LoadGroupFavoriteOperator,
+    PackShowOperator,
+    VerifyShowOperator,
+    AddLooseGroupOperator,
+    RenameLightGroupOperator,
+    SyncLightNamesOperator,
+    BindLightGroupOperator,
+    RemoveLightGroupOperator,
+    SetLightEffectAttachmentOperator,
+    CreateLightEffectOperator,
+)
 from .create_new_schedule_override_entry import CreateNewScheduleOverrideEntryOperator
 from .create_new_storyboard_entry import CreateNewStoryboardEntryOperator
 from .create_takeoff_grid import (
@@ -56,7 +78,14 @@ from .export_to_vviz import VVIZExportOperator
 from .fix_constraint_ordering import FixConstraintOrderingOperator
 from .get_formation_stats import GetFormationStatisticsOperator
 from .import_light_effects import ImportLightEffectsOperator
+from .invalidate_light_effect_pixel_cache import (
+    InvalidateLightEffectPixelCacheOperator,
+)
 from .land import LandOperator
+from .move_drone_group import (
+    MoveDroneGroupDownOperator,
+    MoveDroneGroupUpOperator,
+)
 from .move_light_effect import (
     MoveLightEffectDownOperator,
     MoveLightEffectUpOperator,
@@ -77,6 +106,8 @@ from .quick_io_tools import (
 )
 from .recalculate_transitions import RecalculateTransitionsOperator
 from .refresh_file_formats import RefreshFileFormatsOperator
+from .register_hardware_id import RegisterHardwareIDOperator
+from .remove_drone_group import RemoveDroneGroupOperator
 from .remove_formation import RemoveFormationOperator
 from .remove_light_effect import RemoveLightEffectOperator
 from .remove_schedule_override_entry import RemoveScheduleOverrideEntryOperator
@@ -85,8 +116,10 @@ from .reorder_formation_markers import ReorderFormationMarkersOperator
 from .return_to_home import ReturnToHomeOperator
 from .run_all_migrations import RunAllMigrationOperators
 from .run_full_proximity_check import RunFullProximityCheckOperator
+from .select_drones_from_drone_group import SelectDronesFromDroneGroup
 from .select_formation import DeselectFormationOperator, SelectFormationOperator
 from .select_storyboard_entry import SelectStoryboardEntryForCurrentFrameOperator
+from .set_gateway_url import SetGatewayURLOperator
 from .set_server_url import SetServerURLOperator
 from .set_time_of_light_effect import (
     SetLightEffectEndFrameOperator,
@@ -118,10 +151,13 @@ __all__ = (
     "AddMarkersFromSVGOperator",
     "AddMarkersFromZippedCSVOperator",
     "AddMarkersFromZippedDSSOperator",
+    "AddSelectedDronesToDroneGroupOperator",
     "AppendFormationToStoryboardOperator",
     "ApplyBoxParamsOperator",
     "ApplyColorsToSelectedDronesOperator",
     "ApplyGridLayoutOperator",
+    "ClearDroneGroupOperator",
+    "CreateDroneGroupOperator",
     "CreateFormationOperator",
     "CreateOrSelectGlobalLightEffectOperator",
     "CreateLightEffectOperator",
@@ -158,9 +194,12 @@ __all__ = (
     "FormationHoverTestOperator",
     "GetFormationStatisticsOperator",
     "ImportLightEffectsOperator",
+    "InvalidateLightEffectPixelCacheOperator",
     "LandOperator",
     "KMZExportOperator",
     "LitebeeExportOperator",
+    "MoveDroneGroupDownOperator",
+    "MoveDroneGroupUpOperator",
     "MoveLightEffectDownOperator",
     "MoveLightEffectUpOperator",
     "MoveStoryboardEntryDownOperator",
@@ -168,6 +207,9 @@ __all__ = (
     "PrepareSceneOperator",
     "RecalculateTransitionsOperator",
     "RefreshFileFormatsOperator",
+    "RegisterHardwareIDOperator",
+    "RemoveDroneGroupOperator",
+    "RemoveDronesFromDroneGroupOperator",
     "RemoveFormationOperator",
     "RemoveLightEffectOperator",
     "RemoveScheduleOverrideEntryOperator",
@@ -176,6 +218,7 @@ __all__ = (
     "ReturnToHomeOperator",
     "RunAllMigrationOperators",
     "RunFullProximityCheckOperator",
+    "SelectDronesFromDroneGroup",
     "SelectFormationOperator",
     "SelectStoryboardEntryForCurrentFrameOperator",
     "SetDroneCoordOperator",
@@ -184,6 +227,7 @@ __all__ = (
     "SetStoryboardEntryEndFrameOperator",
     "SetStoryboardEntryStartFrameOperator",
     "SetServerURLOperator",
+    "SetGatewayURLOperator",
     "SetupSceneOperator",
     "SingleBoxHoverTestOperator",
     "SingleDroneHoverTestOperator",

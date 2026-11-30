@@ -69,6 +69,8 @@ class Task:
     def unregister(cls):
         """Unregisters this task instance from Blender."""
         for name, func in reversed(cls._registered_handlers):
-            getattr(bpy.app.handlers, name).remove(func)
+            handlers = getattr(bpy.app.handlers, name)
+            if func in handlers:
+                handlers.remove(func)
 
         del cls._registered_handlers

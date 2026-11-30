@@ -2,7 +2,7 @@ bl_info = {
     "name": "Skybrush Studio Starlight Mod",
     "author": "CollMot Robotics Ltd & PeiYi (DroneMax Tech Co Ltd.)\nliangpeiyi2016@gmail.com",
     "description": "Extends Blender with UI components for drone show design.\nCommunity Enhanced Edition.",
-    "version": ("v4.4.0-sl.1.3.0",),
+    "version": ("v5.1.0-sl.1.3.7",),
     "blender": (4, 4, 0),
     "category": "Interface",
     "doc_url": "https://doc.collmot.com/public/skybrush-studio-for-blender/latest/",
@@ -47,14 +47,15 @@ for candidate in candidates:
 # imports needed by the addon
 
 from sbstudio.i18n.translations import translations_dict
-from sbstudio.plugin import light_fx_presets as _light_fx_presets
 from sbstudio.plugin.lists import (
+    SKYBRUSH_UL_dronegrouplist,
     SKYBRUSH_UL_lightfxlist,
     SKYBRUSH_UL_scheduleoverridelist,
 )
 from sbstudio.plugin.menus import GenerateMarkersMenu
 from sbstudio.plugin.model import (
     ColorFunctionProperties,
+    DroneGroupsProperties,
     DroneShowAddonFileSpecificSettings,
     DroneShowAddonGlobalSettings,
     DroneShowAddonObjectProperties,
@@ -70,18 +71,41 @@ from sbstudio.plugin.model import (
     StoryboardEntry,
     StoryboardEntryOrTransition,
     get_formation_order_overlay,
+    get_led_control_overlay,
     get_pyro_effects_overlay,
     get_safety_check_overlay,
 )
+from sbstudio.plugin.model.led_control import register as register_led_control
+from sbstudio.plugin.model.led_control import unregister as unregister_led_control
 from sbstudio.plugin.operators import (
     AddMarkersFromQRCodeOperator,
     AddMarkersFromStaticCSVOperator,
     AddMarkersFromSVGOperator,
     AddMarkersFromZippedCSVOperator,
     AddMarkersFromZippedDSSOperator,
+    AddSelectedDronesToDroneGroupOperator,
     AppendFormationToStoryboardOperator,
     ApplyColorsToSelectedDronesOperator,
+    ClearDroneGroupOperator,
+    CreateDroneGroupOperator,
     CreateFormationOperator,
+    ChangeLightEffectGroupPageOperator,
+    ApplySwatchOperator,
+    AddLightSwatchOperator,
+    RemoveLightSwatchOperator,
+    SaveLightFavoriteOperator,
+    LoadLightFavoriteOperator,
+    DeleteLightFavoriteOperator,
+    SaveGroupFavoriteOperator,
+    LoadGroupFavoriteOperator,
+    PackShowOperator,
+    VerifyShowOperator,
+    AddLooseGroupOperator,
+    RenameLightGroupOperator,
+    SyncLightNamesOperator,
+    BindLightGroupOperator,
+    RemoveLightGroupOperator,
+    SetLightEffectAttachmentOperator,
     CreateLightEffectOperator,
     CreateOrSelectGlobalLightEffectOperator,
     CreateNewScheduleOverrideEntryOperator,
@@ -120,9 +144,12 @@ from sbstudio.plugin.operators import (
     FormationHoverTestOperator,
     GetFormationStatisticsOperator,
     ImportLightEffectsOperator,
+    InvalidateLightEffectPixelCacheOperator,
     KMZExportOperator,
     LandOperator,
     LitebeeExportOperator,
+    MoveDroneGroupDownOperator,
+    MoveDroneGroupUpOperator,
     MoveLightEffectDownOperator,
     MoveLightEffectUpOperator,
     MoveStoryboardEntryDownOperator,
@@ -130,6 +157,8 @@ from sbstudio.plugin.operators import (
     PrepareSceneOperator,
     RecalculateTransitionsOperator,
     RefreshFileFormatsOperator,
+    RegisterHardwareIDOperator,
+    RemoveDroneGroupOperator,
     RemoveFormationOperator,
     RemoveLightEffectOperator,
     RemoveScheduleOverrideEntryOperator,
@@ -138,8 +167,10 @@ from sbstudio.plugin.operators import (
     ReturnToHomeOperator,
     RunAllMigrationOperators,
     RunFullProximityCheckOperator,
+    SelectDronesFromDroneGroup,
     SelectFormationOperator,
     SelectStoryboardEntryForCurrentFrameOperator,
+    SetGatewayURLOperator,
     SetLightEffectEndFrameOperator,
     SetLightEffectStartFrameOperator,
     SetServerURLOperator,
@@ -172,7 +203,9 @@ from sbstudio.plugin.operators import (
     register_quick_io_scene_properties,
     unregister_quick_io_scene_properties,
 )
+from sbstudio.plugin.panels.light_effects import LightEffectAttachmentMenu
 from sbstudio.plugin.panels import (
+    DroneGroupsPanel,
     DroneShowAddonObjectPropertiesPanel,
     DroneMaxAnimationAssistancePanel,
     ExportPanel,
@@ -204,12 +237,10 @@ from sbstudio.plugin.plugin_helpers import (
     unregister_translations,
     unregister_type,
 )
-from sbstudio.plugin.state import (
-    register as register_state,
-)
-from sbstudio.plugin.state import (
-    unregister as unregister_state,
-)
+from sbstudio.plugin.presets import register as register_presets
+from sbstudio.plugin.presets import unregister as unregister_presets
+from sbstudio.plugin.state import register as register_state
+from sbstudio.plugin.state import unregister as unregister_state
 from sbstudio.plugin.tasks import (
     InitializationTask,
     InvalidatePixelCacheTask,
@@ -220,6 +251,7 @@ from sbstudio.plugin.tasks import (
 
 types = (
     FormationsPanelProperties,
+    DroneGroupsProperties,
     ColorFunctionProperties,
     ScheduleOverride,
     StoryboardEntry,
@@ -263,11 +295,29 @@ operators = (
     RemoveScheduleOverrideEntryOperator,
     UpdateFrameRangeFromStoryboardOperator,
     UpdateTimeMarkersFromStoryboardOperator,
+    ChangeLightEffectGroupPageOperator,
+    ApplySwatchOperator,
+    AddLightSwatchOperator,
+    RemoveLightSwatchOperator,
+    SaveLightFavoriteOperator,
+    LoadLightFavoriteOperator,
+    DeleteLightFavoriteOperator,
+    SaveGroupFavoriteOperator,
+    LoadGroupFavoriteOperator,
+    PackShowOperator,
+    VerifyShowOperator,
+    AddLooseGroupOperator,
+    RenameLightGroupOperator,
+    SyncLightNamesOperator,
+    BindLightGroupOperator,
+    RemoveLightGroupOperator,
+    SetLightEffectAttachmentOperator,
     CreateLightEffectOperator,
     CreateOrSelectGlobalLightEffectOperator,
     DuplicateLightEffectOperator,
     ExportLightEffectsOperator,
     ImportLightEffectsOperator,
+    InvalidateLightEffectPixelCacheOperator,
     MoveLightEffectDownOperator,
     MoveLightEffectUpOperator,
     RemoveLightEffectOperator,
@@ -316,6 +366,8 @@ operators = (
     AddMarkersFromQRCodeOperator,
     RefreshFileFormatsOperator,
     RunFullProximityCheckOperator,
+    SetGatewayURLOperator,
+    RegisterHardwareIDOperator,
     RunAllMigrationOperators,
     SetupSceneOperator,
     DroneMaxSelectImageOperator,
@@ -331,16 +383,29 @@ operators = (
     QuickIOImportKeyframesOperator,
     QuickIOCreateAndBakeProxiesOperator,
     QuickIOBatchRenameOperator,
+    AddSelectedDronesToDroneGroupOperator,
+    CreateDroneGroupOperator,
+    RemoveDroneGroupOperator,
+    ClearDroneGroupOperator,
+    SelectDronesFromDroneGroup,
+    MoveDroneGroupDownOperator,
+    MoveDroneGroupUpOperator,
 )
 """Operators in this addon; operators that require other operators must come
 later in the list than their dependencies."""
 
 
-lists = (SKYBRUSH_UL_lightfxlist, SKYBRUSH_UL_scheduleoverridelist)
+lists = (
+    SKYBRUSH_UL_dronegrouplist,
+    SKYBRUSH_UL_lightfxlist,
+    SKYBRUSH_UL_scheduleoverridelist,
+)
 """List widgets in this addon."""
 
-menus = (GenerateMarkersMenu,)
+menus = (GenerateMarkersMenu, LightEffectAttachmentMenu)
 """Menus in this addon."""
+
+from sbstudio.plugin import ai_design, batch_emission
 
 panels = (
     SetupPanel,
@@ -348,9 +413,12 @@ panels = (
     SwarmPanel,
     FormationsPanel,
     StoryboardEditor,
+    ai_design.AIPanel,
+    DroneGroupsPanel,
     TransitionEditorFromCurrentFormation,
     TransitionEditorIntoCurrentFormation,
     LEDControlPanel,
+    batch_emission.SKYBRUSH_PT_batch_emission,
     LightEffectsPanel,
     PyroControlPanel,
     SafetyCheckPanel,
@@ -374,14 +442,19 @@ tasks = (
 """Background tasks in this addon."""
 
 overlay_getters = (
-    partial(get_safety_check_overlay, create=False),
+    partial(get_led_control_overlay, create=False),
     partial(get_pyro_effects_overlay, create=False),
+    partial(get_safety_check_overlay, create=False),
     get_formation_order_overlay,
 )
 """Getters for the overlays in this addon, used to disable them before unloading."""
 
 
 def register():
+    from sbstudio.plugin import site_map
+    site_map.register()
+    batch_emission.register()
+    ai_design.register()
     register_translations(translations_dict)
 
     # Register Box Preset translations with a separate package name
@@ -392,8 +465,11 @@ def register():
     except Exception as e:
         print(f"Warning: Could not register box preset translations: {e}")
 
-    _light_fx_presets.register()
+    from sbstudio.plugin.panels.light_effects import register_swatches
+    register_swatches()
+    register_presets()
     register_state()
+
     for custom_type in types:
         register_type(custom_type)
     register_drone_max_scene_properties()
@@ -408,24 +484,35 @@ def register():
         register_panel(panel)
     for header in headers:
         register_header(header)
-    for task in tasks:
-        task.register()
 
     Scene.skybrush = PointerProperty(type=DroneShowAddonProperties)
     Object.skybrush = PointerProperty(type=DroneShowAddonObjectProperties)
     from sbstudio.plugin.operators.update_time_markers_from_storyboard import register_marker_language_sync
     register_marker_language_sync()
 
+    register_led_control()
+
+    for task in tasks:
+        task.register()
+
 
 def unregister():
+    from sbstudio.plugin import site_map
+    site_map.unregister()
+    ai_design.unregister()
+    batch_emission.unregister()
     from sbstudio.plugin.operators.update_time_markers_from_storyboard import unregister_marker_language_sync
     unregister_marker_language_sync()
+    for task in tasks:
+        task.unregister()
+
+    unregister_led_control()
+
     for getter in overlay_getters:
         overlay = getter()
         if overlay:
             overlay.enabled = False
-    for task in tasks:
-        task.unregister()
+
     for header in reversed(headers):
         unregister_header(header)
     for panel in reversed(panels):
@@ -440,8 +527,10 @@ def unregister():
     unregister_drone_max_scene_properties()
     for custom_type in reversed(types):
         unregister_type(custom_type)
+
     unregister_state()
-    _light_fx_presets.unregister()
+    from sbstudio.plugin.panels.light_effects import unregister_swatches
+    unregister_swatches()
 
     # Unregister Box Preset translations
     try:
@@ -450,4 +539,5 @@ def unregister():
     except Exception:
         pass
 
+    unregister_presets()
     unregister_translations()

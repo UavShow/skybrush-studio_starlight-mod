@@ -87,7 +87,7 @@ class UpdateTimeMarkersFromStoryboardOperator(StoryboardOperator):
         for entry in storyboard.entries:
             enhanced = entry.formation is not None and "enhanced_rth_core" in entry.formation
             marker_name = (pgettext_iface("Return to Aerial Grid (Direct) starts", "EnhancedRTH")
-                           if enhanced else "at {}".format(entry.name))
+                           if enhanced else pgettext_iface("at {name}").format(name=entry.name))
             if enhanced and entry != last_grid_entry:
                 marker_name = "{} {}".format(entry.name, marker_name)
             our_marker_names.append(marker_name)
@@ -110,7 +110,7 @@ class UpdateTimeMarkersFromStoryboardOperator(StoryboardOperator):
 
             if entry.duration > 0:
                 marker_name = (pgettext_iface("Return to Aerial Grid (Direct) ends", "EnhancedRTH")
-                               if enhanced else "{} ends".format(entry.name))
+                               if enhanced else pgettext_iface("{name} ends").format(name=entry.name))
                 if enhanced and entry != last_grid_entry:
                     marker_name = "{} {}".format(entry.name, marker_name)
                 our_marker_names.append(marker_name)

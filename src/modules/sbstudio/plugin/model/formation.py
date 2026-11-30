@@ -44,7 +44,7 @@ def _get_marker_name(formation: str, index: int) -> str:
 
 
 def create_formation(
-    name: str, points: Iterable[Coordinate3D] | None = None
+    name: str, points: Iterable[Coordinate3D] | None = None, *, generated: bool = False
 ) -> Collection:
     """Creates a new static formation object with the given name and the given
     points.
@@ -57,6 +57,17 @@ def create_formation(
     Returns:
         the formation object that was created
     """
+    role = name if generated and name == "Takeoff grid" else None
+    if generated:
+        name = bpy.app.translations.pgettext_iface(name)
+        # Blender assigns a unique name even if a user collection has this label.
+        formation = bpy.data.collections.new(name)
+        Collections.find_formations().children.link(formation)
+        if role:
+            formation["skybrush_role"] = role
+        add_points_to_formation(formation, points, name=formation.name)
+        return formation
+
     formation = create_object_in_collection(
         Collections.find_formations().children,
         name,

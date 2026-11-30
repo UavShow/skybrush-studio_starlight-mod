@@ -207,7 +207,7 @@ class LandOperator(StoryboardOperator):
 
         # Add a new storyboard entry with the given formation
         entry = storyboard.add_new_entry(
-            formation=create_formation("Landing", target),
+            formation=create_formation("Landing", target, generated=True),
             frame_start=end_of_landing,
             duration=0,
             select=True,

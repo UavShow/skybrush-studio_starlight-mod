@@ -1,3 +1,4 @@
+from bpy.app.translations import pgettext_iface
 from bpy.types import Panel
 
 from sbstudio.plugin.model.storyboard import Storyboard, StoryboardEntry, get_storyboard
@@ -11,7 +12,7 @@ from sbstudio.plugin.operators import (
 def format_transition_duration(duration: int) -> str:
     """Formats the duration of a transition in a nice human-readable manner."""
     if duration > 1:
-        return f"{duration} frames"
+        return pgettext_iface("{duration} frames").format(duration=duration)
     elif duration > 0:
         return "Single-frame transition"
     else:
@@ -109,7 +110,7 @@ class TransitionEditorBase(Panel):
 
         layout.prop(entry, "is_locked")
 
-        props = layout.operator(
+        props: RecalculateTransitionsOperator = layout.operator(
             RecalculateTransitionsOperator.bl_idname, text="Recalculate"
         )
         props.scope = self._get_recalculation_scope()

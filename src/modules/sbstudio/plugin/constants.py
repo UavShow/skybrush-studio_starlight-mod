@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import partial
 from typing import (
     TYPE_CHECKING,
     ClassVar,
@@ -15,21 +14,23 @@ from bpy.types import Collection
 
 from .materials import create_colored_material, create_glowing_material
 from .meshes import create_cone, create_icosphere
-from .utils import (
-    ensure_object_exists_in_collection,
-    get_object_in_collection,
-)
 
 if TYPE_CHECKING:
     from bpy.types import ID, bpy_prop_collection
 
     from .model import DroneShowAddonProperties
 
-__all__ = ("Collections", "Templates")
+__all__ = ("Collections", "Formations", "Templates")
 
 
 DEFAULT_EMISSION_STRENGTH = 1
 """Default strength of the emission node of the LED material"""
+
+DEFAULT_GATEWAY_URL = "http://localhost:7999"
+"""Default URL for communicating with Skybrush Gateway."""
+
+DEFAULT_SERVER_URL = "http://localhost:8000"
+"""Default URL for communicating with Skybrush Studio Server."""
 
 DEFAULT_STORYBOARD_ENTRY_DURATION = 20
 """Default duration of newly created storyboard entries, in seconds"""
@@ -57,15 +58,28 @@ integer properties larger than a 32-bit signed int, hence the limit.
 T = TypeVar("T", covariant=True, bound="ID")
 
 
+def find_by_role(collection, key):
+    for item in collection:
+        if item.get("skybrush_role") == key:
+            return item
+    return collection.get(key)
+
+
 class Collections:
     DRONES: ClassVar[str] = "Drones"
     """Name of the collection that holds the drones"""
+
+    DRONE_GROUPS: ClassVar[str] = "Drone Groups"
+    """Name of the collection that holds the drone groups"""
 
     FORMATIONS: ClassVar[str] = "Formations"
     """Name of the collection that holds the formations"""
 
     TEMPLATES: ClassVar[str] = "Templates"
     """Name of the collection that holds the object templates"""
+
+    TERRAIN: ClassVar[str] = "Terrain"
+    """Name of the collection that holds the terrain objects"""
 
     @classmethod
     @overload
@@ -93,6 +107,32 @@ class Collections:
 
     @classmethod
     @overload
+    def find_drone_groups(cls, *, create: Literal[True] = True) -> Collection: ...
+
+    @classmethod
+    @overload
+    def find_drone_groups(cls, *, create: bool) -> Collection | None: ...
+
+    @classmethod
+    def find_drone_groups(cls, *, create: bool = True):
+        # Return the collection specified in the settings if the user specified
+        # one; otherwise fall back to finding the collection by name.
+        if bpy.context.scene:
+            skybrush: DroneShowAddonProperties | None = getattr(
+                bpy.context.scene, "skybrush", None
+            )
+            collection = skybrush.settings.drone_group_collection if skybrush else None
+            if collection:
+                return collection
+
+        return cls._find(
+            cls.DRONE_GROUPS,
+            create=create,
+            on_created=cls._on_drone_group_collection_created,
+        )
+
+    @classmethod
+    @overload
     def find_formations(cls, *, create: Literal[True] = True) -> Collection: ...
 
     @classmethod
@@ -114,6 +154,18 @@ class Collections:
     @classmethod
     def find_templates(cls, *, create: bool = True):
         return cls._find(cls.TEMPLATES, create=create)
+
+    @classmethod
+    @overload
+    def find_terrain(cls, *, create: Literal[True] = True) -> Collection: ...
+
+    @classmethod
+    @overload
+    def find_terrain(cls, *, create: bool) -> Collection | None: ...
+
+    @classmethod
+    def find_terrain(cls, *, create: bool = True):
+        return cls._find(cls.TERRAIN, create=create)
 
     @classmethod
     @overload
@@ -162,17 +214,31 @@ class Collections:
         """Returns an object from a Blender collection given its name, and
         optionally creates it if it does not exist yet.
         """
-        if create:
-            result, is_new = ensure_object_exists_in_collection(coll, key)
-            if is_new and on_created:
+        result = find_by_role(coll, key)
+        if result is None and create:
+            result = bpy.data.collections.new(bpy.app.translations.pgettext_iface(key))
+            if hasattr(coll, "link"):
+                coll.link(result)
+            result["skybrush_role"] = key
+            if on_created:
                 on_created(result)
-            return result
-        else:
-            return get_object_in_collection(coll, key, default=None)
+        return result
 
     @classmethod
-    def _on_drone_collection_created(cls, obj) -> None:
-        bpy.context.scene.skybrush.settings.drone_collection = obj
+    def _on_drone_collection_created(cls, coll: Collection) -> None:
+        bpy.context.scene.skybrush.settings.drone_collection = coll
+
+    @classmethod
+    def _on_drone_group_collection_created(cls, coll: Collection) -> None:
+        # We deliberately do NOT link the new collection to the scene here. The
+        # collection was just created via `bpy.data.collections.new()`, so it has
+        # no parent yet; linking such an unparented datablock into the scene's
+        # hierarchy from within this callback makes Blender place it under the
+        # currently active (first) top-level collection instead of the scene
+        # root, since its parent is not yet resolved in the same evaluation
+        # frame. `link_to_scene()` is therefore called on the caller side, only
+        # after `find_drone_groups(create=True)` has returned.
+        bpy.context.scene.skybrush.settings.drone_group_collection = coll
 
 
 class Formations:
@@ -227,19 +293,14 @@ class Templates:
         """
         templates = Collections.find_templates()
         coll = templates.objects
-        if create:
-            drone, _ = ensure_object_exists_in_collection(
-                coll,
-                cls.DRONE,
-                factory=partial(
-                    cls._create_drone_template,
-                    template=template,
-                    drone_radius=drone_radius,
-                ),
-            )
-            return drone
-        else:
-            return get_object_in_collection(coll, cls.DRONE)
+        existing = find_by_role(coll, cls.DRONE)
+        if existing is not None or not create:
+            return existing
+        drone = cls._create_drone_template(template, drone_radius)
+        drone.name = bpy.app.translations.pgettext_iface(cls.DRONE)
+        drone["skybrush_role"] = cls.DRONE
+        coll.link(drone)
+        return drone
 
     @staticmethod
     def _create_drone_template(

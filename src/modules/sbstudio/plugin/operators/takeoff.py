@@ -1,11 +1,17 @@
+import logging
 from math import ceil, inf
+from typing import Sequence
 
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty
 from bpy.types import Context
 
+from sbstudio.api import SkybrushStudioAPI
+from sbstudio.api.types import Version
+from sbstudio.api.version import is_backend_version_at_least
 from sbstudio.errors import SkybrushStudioError
 from sbstudio.math.nearest_neighbors import find_nearest_neighbors
+from sbstudio.model.types import Coordinate3D
 from sbstudio.plugin.api import call_api_from_blender_operator, get_api
 from sbstudio.plugin.actions import iter_all_f_curves
 from sbstudio.plugin.constants import Collections, Formations
@@ -28,6 +34,11 @@ from sbstudio.plugin.utils.evaluator import create_position_evaluator
 from .base import StoryboardOperator
 
 __all__ = ("TakeoffOperator",)
+
+#############################################################################
+# configure logger
+
+log = logging.getLogger(__name__)
 
 
 # === Starlight Animator Layer Sequences ===
@@ -466,7 +477,7 @@ class TakeoffOperator(StoryboardOperator):
         entry = storyboard.first_entry
         if entry is None:
             entry = storyboard.add_new_entry(
-                formation=create_formation(Formations.TAKEOFF_GRID, source),
+                formation=create_formation(Formations.TAKEOFF_GRID, source, generated=True),
                 frame_start=self.start_frame,
                 duration=0,
                 purpose=StoryboardEntryPurpose.TAKEOFF,
@@ -484,7 +495,7 @@ class TakeoffOperator(StoryboardOperator):
 
         # Add a new storyboard entry with the targets of the takeoff
         entry = storyboard.add_new_entry(
-            formation=create_formation(Formations.TAKEOFF, target),
+            formation=create_formation(Formations.TAKEOFF, target, generated=True),
             frame_start=end_of_takeoff,
             duration=0,
             purpose=StoryboardEntryPurpose.TAKEOFF,
@@ -592,7 +603,7 @@ class TakeoffOperator(StoryboardOperator):
         entry = storyboard.first_entry
         if entry is None:
             entry = storyboard.add_new_entry(
-                formation=create_formation(Formations.TAKEOFF_GRID, source),
+                formation=create_formation(Formations.TAKEOFF_GRID, source, generated=True),
                 frame_start=min(self.start_frame, self.batch_start_frame),
                 duration=0,
                 purpose=StoryboardEntryPurpose.TAKEOFF,
@@ -618,7 +629,7 @@ class TakeoffOperator(StoryboardOperator):
         # maps to the i-th marker — i.e. drone X goes to its own target
         # position regardless of how the optimizer would otherwise re-shuffle
         # things based on geometric distances.
-        box_formation = create_formation("Takeoff (Box)", list(box_target))
+        box_formation = create_formation("Takeoff (Box)", list(box_target), generated=True)
         storyboard.add_new_entry(
             formation=box_formation,
             frame_start=end_of_box_takeoff,
@@ -628,7 +639,7 @@ class TakeoffOperator(StoryboardOperator):
             context=context,
         )
 
-        trad_formation = create_formation("Takeoff (Trad)", list(trad_target))
+        trad_formation = create_formation("Takeoff (Trad)", list(trad_target), generated=True)
         storyboard.add_new_entry(
             formation=trad_formation,
             frame_start=end_of_trad_takeoff,
@@ -766,7 +777,10 @@ class TakeoffOperator(StoryboardOperator):
                 dist = float('inf')
             if dist < min_distance and n >= 2:
                 with call_api_from_blender_operator(self, "point decomposition") as api:
-                    groups = api.decompose_points(source, min_distance=min_distance, method="greedy")
+                    if self.use_custom_spacing and not (self.use_box_layering or self.use_traditional_layering):
+                        groups = plan_takeoff_with_api(source, min_distance, api)
+                    else:
+                        groups = api.decompose_points(source, min_distance=min_distance, method="greedy")
             else:
                 groups = [0] * n
 
@@ -906,6 +920,19 @@ def create_helper_formation_for_takeoff_and_landing(
                 cols = max(1, int(n ** 0.5))
                 rows = (n + cols - 1) // cols
                 groups = apply_traditional_layering(source, groups, scheme=trad_scheme, rows=rows, cols=cols)
+    elif getattr(operator, "use_custom_spacing", False):
+        # Figure out how many phases we will need, based on the current safety
+        # threshold and the arrangement of the drones
+        _, _, dist = find_nearest_neighbors(source)
+        if dist < min_distance:
+            if operator is not None:
+                with call_api_from_blender_operator(operator, "takeoff planner") as api:
+                    groups = plan_takeoff_with_api(source, min_distance, api)
+            else:
+                groups = plan_takeoff_with_api(source, min_distance, get_api())
+        else:
+            # We can save an API call here
+            groups = [0] * len(source)
     else:
         # Original Studio logic: use decompose_points
         _, _, dist = find_nearest_neighbors(source)
@@ -932,3 +959,19 @@ def create_helper_formation_for_takeoff_and_landing(
     ]
 
     return source, target, groups
+
+
+def plan_takeoff_with_api(
+    source: Sequence[Coordinate3D], min_distance: float, api: SkybrushStudioAPI
+) -> list[int]:
+    if is_backend_version_at_least(Version(2, 43, 0), api=api):
+        return api.plan_takeoff(source, min_distance=min_distance)
+    else:
+        groups = api.decompose_points(
+            source, min_distance=min_distance, method="greedy"
+        )
+        if any(groups):
+            log.warning(
+                "Update your Studio Server to the latest version to plan takeoff with downwash minimization between layers"
+            )
+        return groups

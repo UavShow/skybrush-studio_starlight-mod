@@ -44,7 +44,7 @@ class CreateFormationOperator(FormationOperator):
             if len(context.selected_objects) == 1:
                 name_proposal = context.selected_objects[0].name
             else:
-                name_proposal = "Formation {}"
+                name_proposal = bpy.app.translations.pgettext_iface("Formation {}")
             self.name = propose_name(name_proposal, for_collection=True)
         self.contents = propose_mode_for_formation_update(context)
         return context.window_manager.invoke_props_dialog(self)

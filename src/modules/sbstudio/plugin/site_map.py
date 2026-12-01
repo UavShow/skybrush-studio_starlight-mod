@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 import bpy
+from bpy.app.translations import pgettext_iface as iface
 from .site_map_preferences import draw_preferences
 from bpy.props import BoolProperty, FloatProperty, StringProperty, PointerProperty
 
@@ -32,7 +33,7 @@ def parse_coordinates(query):
         coordinates = {}
         for degrees, minutes, seconds, direction in parts:
             if float(minutes) >= 60 or float(seconds) >= 60:
-                raise ValueError('坐标的分和秒必须小于 60')
+                raise ValueError('Coordinate minutes and seconds must be below 60')
             value = float(degrees) + float(minutes)/60 + float(seconds)/3600
             coordinates['lat' if direction in 'NS' else 'lon'] = value * (-1 if direction in 'SW' else 1)
         if set(coordinates) == {'lat', 'lon'}:
@@ -74,7 +75,7 @@ def load_available_level(settings, x, y, dx, dy, folder):
         image = load_tile_level(settings, x, y, dx, dy, zoom, folder)
         if image is not None:
             return image, zoom
-    raise ValueError('影像服务在此范围没有可用影像')
+    raise ValueError('No imagery available for this area')
 
 
 # Esri returns this JPEG with HTTP 200 for unavailable imagery.
@@ -100,7 +101,7 @@ def read_tile(folder, url):
     tile = bpy.data.images.load(str(path), check_existing=False)
     try:
         if tuple(tile.size) != (256,256):
-            raise ValueError('地图瓦片尺寸无效')
+            raise ValueError('Invalid tile dimensions')
         pixels = np.empty(256*256*4, dtype=np.float32)
         tile.pixels.foreach_get(pixels)
         return pixels.reshape(256,256,4)[::-1]
@@ -170,12 +171,12 @@ def update_uv(settings, context):
     for x, y in corners:
         x, y = c*x-s*y+settings.offset_x, s*x+c*y+settings.offset_y
         if abs(x) > width or abs(y) > height:
-            settings.status = '调整超出已加载范围，请减小偏移或重新加载'
+            settings.status = 'Offset exceeds map bounds. Reduce the offset or reload.'
             return
         uv.append((0.5+x/(2*width), 0.5+y/(2*height)))
     for loop in obj.data.loops:
         obj.data.uv_layers.active.data[loop.index].uv = uv[loop.vertex_index]
-    settings.status = '地图已就绪'
+    settings.status = 'Map ready'
 
 
 def update_transparency(settings, context):
@@ -198,35 +199,35 @@ def update_transparency(settings, context):
 
 
 class SiteMapSettings(bpy.types.PropertyGroup):
-    provider: bpy.props.EnumProperty(name='地图源', items=[('ESRI','Esri',''),('AMAP','高德',''),('GOOGLE','Google','')])
-    hybrid: BoolProperty(name='道路和地名标注')
-    base_map: bpy.props.EnumProperty(name='底图', items=[('SAT','卫星影像',''),('ROAD','普通地图','')])
-    labels: BoolProperty(name='叠加道路及道路名称')
-    place_labels: BoolProperty(name='叠加地名与边界')
-    transparency: FloatProperty(name='地图透明度', subtype='PERCENTAGE', min=0, max=100, default=0, update=update_transparency)
-    width: FloatProperty(name='宽度（米）', default=100, min=10, max=10000)
-    height: FloatProperty(name='长度（米）', default=100, min=10, max=10000)
-    query: StringProperty(name='地点或纬度,经度')
+    provider: bpy.props.EnumProperty(name='Map provider', items=[('ESRI','Esri',''),('AMAP','Amap',''),('GOOGLE','Google','')])
+    hybrid: BoolProperty(name='Road and place labels')
+    base_map: bpy.props.EnumProperty(name='Base map', items=[('SAT','Satellite imagery',''),('ROAD','Street map','')])
+    labels: BoolProperty(name='Overlay roads and road names')
+    place_labels: BoolProperty(name='Overlay place names and boundaries')
+    transparency: FloatProperty(name='Map transparency', subtype='PERCENTAGE', min=0, max=100, default=0, update=update_transparency)
+    width: FloatProperty(name='Width (m)', default=100, min=10, max=10000)
+    height: FloatProperty(name='Length (m)', default=100, min=10, max=10000)
+    query: StringProperty(name='Place or latitude, longitude')
     results: StringProperty(default='[]')
     latitude: FloatProperty(default=0, precision=6)
     longitude: FloatProperty(default=0, precision=6)
     selected: BoolProperty(default=False)
-    offset_x: FloatProperty(name='东西偏移（米）', update=update_uv)
-    offset_y: FloatProperty(name='南北偏移（米）', update=update_uv)
-    rotation: FloatProperty(name='地图旋转', subtype='ANGLE', update=update_uv)
-    adjusting: BoolProperty(name='调整地图', default=False)
-    preferences: BoolProperty(name='地图偏好设置', default=False)
-    cache: StringProperty(name='缓存目录', subtype='DIR_PATH', default='//map-cache')
-    search_url: StringProperty(name='地点搜索服务', default='https://nominatim.openstreetmap.org/search')
-    zoom: bpy.props.IntProperty(name='地图清晰度（级别）', default=19, min=1, max=19)
-    tile_url: StringProperty(name='影像瓦片服务', default='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}')
+    offset_x: FloatProperty(name='East-west offset (m)', update=update_uv)
+    offset_y: FloatProperty(name='North-south offset (m)', update=update_uv)
+    rotation: FloatProperty(name='Map rotation', subtype='ANGLE', update=update_uv)
+    adjusting: BoolProperty(name='Adjust map', default=False)
+    preferences: BoolProperty(name='Map preferences', default=False)
+    cache: StringProperty(name='Cache directory', subtype='DIR_PATH', default='//map-cache')
+    search_url: StringProperty(name='Place search service', default='https://nominatim.openstreetmap.org/search')
+    zoom: bpy.props.IntProperty(name='Map zoom level', default=19, min=1, max=19)
+    tile_url: StringProperty(name='Imagery tile service', default='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}')
     status: StringProperty()
     map_object: PointerProperty(type=bpy.types.Object)
 
 
 class SearchSiteMap(bpy.types.Operator):
     bl_idname = 'skybrush.search_site_map'
-    bl_label = '搜索地点'
+    bl_label = 'Search places'
 
     def execute(self, context):
         settings = context.scene.skybrush_site_map
@@ -238,17 +239,17 @@ class SearchSiteMap(bpy.types.Operator):
             if coords is not None:
                 lat, lon = coords
                 if not (-85 <= lat <= 85 and -180 <= lon <= 180):
-                    raise ValueError('纬度应在 -85 至 85，经度应在 -180 至 180 之间')
+                    raise ValueError('Latitude must be within ±85 and longitude within ±180')
                 results = [{'display_name': query, 'lat': lat, 'lon': lon}]
             else:
                 if not query:
-                    raise ValueError('请输入地点或纬度,经度')
+                    raise ValueError('Enter a place or latitude, longitude')
                 url = settings.search_url + '?' + urlencode({'q': query, 'format': 'jsonv2', 'limit': 5, 'accept-language': 'zh-CN'})
                 results = json.loads(fetch(url))
             settings.results = json.dumps(results)
-            settings.status = '请选择搜索结果' if results else '没有找到地点，请补充城市或地址'
+            settings.status = 'Select a search result' if results else 'No places found. Add a city or address.'
         except Exception as error:
-            settings.status = '地点搜索失败：' + str(error)
+            settings.status = iface('Place search failed: {}').format(iface(str(error)))
             self.report({'ERROR'}, str(error))
             return {'CANCELLED'}
         return {'FINISHED'}
@@ -256,7 +257,7 @@ class SearchSiteMap(bpy.types.Operator):
 
 class LoadSiteMap(bpy.types.Operator):
     bl_idname = 'skybrush.load_site_map'
-    bl_label = '加载地图'
+    bl_label = 'Load map'
     bl_options = {'REGISTER', 'UNDO'}
     result_index: bpy.props.IntProperty(default=-1)
 
@@ -269,9 +270,9 @@ class LoadSiteMap(bpy.types.Operator):
             elif settings.selected:
                 lat, lon = settings.latitude, settings.longitude
             else:
-                raise ValueError('请先搜索并选择地点')
+                raise ValueError('Search for and select a place first')
             if abs(lat) > 85:
-                raise ValueError('当前地图支持纬度 -85 至 85')
+                raise ValueError('Supported latitude range: −85 to 85')
             # Local ground distances are converted to Web Mercator at the centre.
             radius = 6378137.0
             scale = 1 / math.cos(math.radians(lat))
@@ -320,9 +321,9 @@ class LoadSiteMap(bpy.types.Operator):
             update_uv(settings, context)
             if old:
                 bpy.data.objects.remove(old, do_unlink=True)
-            settings.status = f'{settings.provider} 地图已加载 · 级别 {zoom} · {2*settings.width/image.size[0]:.2f} 米/像素'
+            settings.status = iface('{} map loaded · zoom {} · {:.2f} m/pixel').format(settings.provider, zoom, 2*settings.width/image.size[0])
         except Exception as error:
-            settings.status = '地图影像加载失败：' + str(error)
+            settings.status = iface('Could not load map imagery: {}').format(iface(str(error)))
             self.report({'ERROR'}, str(error))
             return {'CANCELLED'}
         return {'FINISHED'}
@@ -330,8 +331,8 @@ class LoadSiteMap(bpy.types.Operator):
 
 class LoadGISLayer(bpy.types.Operator):
     bl_idname = 'skybrush.load_gis_layer'
-    bl_label = '加载地理图层'
-    layer: bpy.props.EnumProperty(items=[('DEM', '高程', ''), ('OSM', 'OSM', '')])
+    bl_label = 'Load geographic layer'
+    layer: bpy.props.EnumProperty(items=[('DEM', 'Elevation', ''), ('OSM', 'OSM', '')])
 
     def execute(self, context):
         settings = context.scene.skybrush_site_map
@@ -339,13 +340,13 @@ class LoadGISLayer(bpy.types.Operator):
         if not obj:
             return {'CANCELLED'}
         if settings.rotation or settings.offset_x or settings.offset_y:
-            self.report({'ERROR'}, '请先将底图偏移和旋转归零，再加载地理图层')
+            self.report({'ERROR'}, 'Reset map offsets and rotation before loading layers')
             return {'CANCELLED'}
         module = importlib.import_module(gis_name + '.geoscene')
         scene = module.GeoScene(context.scene)
         crs = gis_preferences().predefCrs
         if crs == 'EPSG:4326':
-            self.report({'ERROR'}, '请选择以米为单位的投影坐标系')
+            self.report({'ERROR'}, 'Select a projected coordinate system in meters')
             return {'CANCELLED'}
         lon, lat = settings.longitude, settings.latitude
         try:
@@ -355,7 +356,7 @@ class LoadGISLayer(bpy.types.Operator):
                 scale /= math.cos(math.radians(lat))
             if scene.isPartiallyGeoref and (scene.crs != crs or not scene.hasOriginPrj or
                     math.hypot(scene.crsx-x, scene.crsy-y) > 0.1 or abs(scene.scale-scale) > 1e-5):
-                raise ValueError('场地地图与已有场景地理参考不同，请先核对原点、比例及投影')
+                raise ValueError('Map and scene georeferencing differ. Check origin, scale and projection.')
             scene.crs = crs
             scene.setOriginPrj(x, y)
             scene.scale = scale
@@ -374,7 +375,7 @@ class LoadGISLayer(bpy.types.Operator):
 def draw(layout, context):
     settings = context.scene.skybrush_site_map
     box = layout.box()
-    box.label(text='场地地图')
+    box.label(text='Site Map')
     row = box.row(align=True)
     row.prop(settings, 'width')
     row.prop(settings, 'height')
@@ -393,7 +394,7 @@ def draw(layout, context):
         op = box.operator(LoadSiteMap.bl_idname, text=result['display_name'])
         op.result_index = index
     if settings.selected:
-        box.operator(LoadSiteMap.bl_idname, text='重新加载当前地点')
+        box.operator(LoadSiteMap.bl_idname, text='Reload current location')
         box.prop(settings, 'adjusting', toggle=True)
         if settings.adjusting:
             box.prop(settings, 'offset_x')
@@ -401,20 +402,20 @@ def draw(layout, context):
             box.prop(settings, 'rotation')
     if settings.map_object:
         row = box.row(align=True)
-        row.operator(LoadGISLayer.bl_idname, text='加载地形高程').layer = 'DEM'
-        row.operator(LoadGISLayer.bl_idname, text='加载 OSM 建筑与要素').layer = 'OSM'
+        row.operator(LoadGISLayer.bl_idname, text='Load terrain elevation').layer = 'DEM'
+        row.operator(LoadGISLayer.bl_idname, text='Load OSM buildings and features').layer = 'OSM'
     if settings.status:
         box.label(text=settings.status)
     box.prop(settings, 'preferences', icon='TRIA_DOWN' if settings.preferences else 'TRIA_RIGHT', emboss=False)
     if settings.preferences:
         draw_preferences(gis_preferences(), box)
         if settings.is_property_set('cache'):
-            box.prop(settings, 'cache', text='本场景影像缓存覆盖')
+            box.prop(settings, 'cache', text='Scene imagery cache override')
         box.prop(settings, 'search_url')
         box.prop(settings, 'tile_url')
         box.prop(settings, 'zoom')
-        box.label(text='经纬度顺序：纬度,经度（WGS84）')
-        box.label(text='地图源：' + settings.provider)
+        box.label(text='Coordinate order: latitude, longitude (WGS84)')
+        box.label(text=iface('Map provider: {}').format(settings.provider))
 
 
 classes = (SiteMapSettings, SearchSiteMap, LoadSiteMap, LoadGISLayer)

@@ -2,7 +2,7 @@ bl_info = {
     "name": "Skybrush Studio Starlight Mod",
     "author": "CollMot Robotics Ltd & PeiYi (DroneMax Tech Co Ltd.)\nliangpeiyi2016@gmail.com",
     "description": "Extends Blender with UI components for drone show design.\nCommunity Enhanced Edition.",
-    "version": ("v5.1.0-sl.1.3.7",),
+    "version": ("v5.1.0-sl.1.3.8",),
     "blender": (4, 4, 0),
     "category": "Interface",
     "doc_url": "https://doc.collmot.com/public/skybrush-studio-for-blender/latest/",

@@ -706,7 +706,10 @@ class MigrateChat(bpy.types.Operator):
 
 def draw_chat_field(layout, settings, prop, lines, placeholder=""):
     if hasattr(layout, "textbox"):
-        layout.textbox(settings, prop, initial_visible_lines=lines, placeholder=placeholder)
+        # Blender 5.3 draws the property name unless given an empty label.
+        parameters = bpy.types.UILayout.bl_rna.functions["textbox"].parameters
+        label = {"text": ""} if "text" in parameters else {}
+        layout.textbox(settings, prop, initial_visible_lines=lines, placeholder=placeholder, **label)
     else:
         layout.prop(settings, prop, text="")
 

@@ -339,7 +339,7 @@ class IMPORTGIS_OT_shapefile(Operator):
 
 	def execute(self, context):
 
-		prefs = bpy.context.preferences.addons[PKG].preferences
+		prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 
 		#Set cursor representation to 'loading' icon
 		w = context.window

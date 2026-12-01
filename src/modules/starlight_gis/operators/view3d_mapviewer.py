@@ -73,7 +73,7 @@ class BaseMap(GeoScene):
 		self.reg3d = self.view3d.region_3d
 
 		#Get cache destination folder in addon preferences
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		cacheFolder = prefs.cacheFolder
 
 		self.synchOrj = prefs.synchOrj
@@ -416,7 +416,7 @@ class VIEW3D_OT_map_start(Operator):
 	recenter: BoolProperty(name='Center to existing objects')
 
 	def draw(self, context):
-		addonPrefs = context.preferences.addons[PKG].preferences
+		addonPrefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		scn = context.scene
 		layout = self.layout
 
@@ -485,7 +485,7 @@ class VIEW3D_OT_map_start(Operator):
 	def execute(self, context):
 		scn = context.scene
 		geoscn = GeoScene(scn)
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 
 		#check cache folder
 		folder = prefs.cacheFolder
@@ -563,7 +563,7 @@ class VIEW3D_OT_map_viewer(Operator):
 
 		self.moveFactor = 0.1
 
-		self.prefs = context.preferences.addons[PKG].preferences
+		self.prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		#Option to adjust or not objects location when panning
 		self.updObjLoc = self.prefs.lockObj #if georef is locked then we need to adjust object location after each pan
 
@@ -1001,7 +1001,7 @@ class VIEW3D_OT_map_search(bpy.types.Operator):
 
 	def execute(self, context):
 		geoscn = GeoScene(context.scene)
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		try:
 			results = nominatimQuery(self.query, referer='bgis', user_agent=USER_AGENT)
 		except Exception as e:

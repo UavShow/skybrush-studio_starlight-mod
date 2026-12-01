@@ -76,18 +76,13 @@ class BGIS_OT_pref_show(Operator):
 	def execute(self, context):
 		addon_utils.modules_refresh()
 		context.preferences.active_section = 'ADDONS'
-		bpy.data.window_managers["WinMan"].addon_search = bl_info['name']
-		#bpy.ops.wm.addon_expand(module=PKG)
-		mod = addon_utils.addons_fake_modules.get(PKG)
-		mod.bl_info['show_expanded'] = True
+		context.window_manager.addon_search = "Starlight"
 		bpy.ops.screen.userpref_show('INVOKE_DEFAULT')
 		return {'FINISHED'}
 
 
 
-class BGIS_PREFS(AddonPreferences):
-
-	bl_idname = PKG
+class BGIS_PREFS(bpy.types.PropertyGroup):
 
 	################
 	#Predefined Spatial Ref. Systems
@@ -159,7 +154,7 @@ class BGIS_PREFS(AddonPreferences):
 	osmTagsJson: StringProperty(default=json.dumps(DEFAULT_OSM_TAGS)) #just a serialized list of tags
 
 	def listOsmTags(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		tags = json.loads(prefs.osmTagsJson)
 		#put each item in a tuple (key, label, tooltip)
 		return [ (tag, tag, tag) for tag in tags]
@@ -318,7 +313,7 @@ class PredefCRS():
 	@staticmethod
 	def getData():
 		'''Load the json string'''
-		prefs = bpy.context.preferences.addons[PKG].preferences
+		prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		return json.loads(prefs.predefCrsJson)
 
 	@classmethod
@@ -399,7 +394,7 @@ class BGIS_OT_add_predef_crs(Operator):
 		layout = self.layout
 		layout.prop(self, 'search')
 		if self.search:
-			prefs = context.preferences.addons[PKG].preferences
+			prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 			if not prefs.maptiler_api_key:
 				layout.label(text="Searching require a MapTiler API key", icon_value=3)
 				layout.prop(prefs, "maptiler_api_key", text='API Key')
@@ -418,7 +413,7 @@ class BGIS_OT_add_predef_crs(Operator):
 		if self.crs.isdigit():
 			self.crs = 'EPSG:' + self.crs
 		#append the new crs def to json string
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		data = json.loads(prefs.predefCrsJson)
 		data.append((self.crs, self.name, self.desc))
 		prefs.predefCrsJson = json.dumps(data)
@@ -438,7 +433,7 @@ class BGIS_OT_rmv_predef_crs(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.predefCrs
 		if key != '':
 			data = json.loads(prefs.predefCrsJson)
@@ -455,7 +450,7 @@ class BGIS_OT_reset_predef_crs(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		prefs.predefCrsJson = json.dumps(DEFAULT_CRS)
 		context.area.tag_redraw()
 		return {'FINISHED'}
@@ -472,7 +467,7 @@ class BGIS_OT_edit_predef_crs(Operator):
 	desc: StringProperty(name = "Name", description = "Add a description or comment about this CRS")
 
 	def invoke(self, context, event):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.predefCrs
 		if key == '':
 			return {'CANCELLED'}
@@ -482,7 +477,7 @@ class BGIS_OT_edit_predef_crs(Operator):
 		return context.window_manager.invoke_props_dialog(self)
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.predefCrs
 		data = json.loads(prefs.predefCrsJson)
 
@@ -512,7 +507,7 @@ class BGIS_OT_add_osm_tag(Operator):
 		return context.window_manager.invoke_props_dialog(self)#, width=300)
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		tags = json.loads(prefs.osmTagsJson)
 		tags.append(self.tag)
 		prefs.osmTagsJson = json.dumps(tags)
@@ -528,7 +523,7 @@ class BGIS_OT_rmv_osm_tag(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		tag = prefs.osmTags
 		if tag != '':
 			tags = json.loads(prefs.osmTagsJson)
@@ -545,7 +540,7 @@ class BGIS_OT_reset_osm_tags(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		prefs.osmTagsJson = json.dumps(DEFAULT_OSM_TAGS)
 		context.area.tag_redraw()
 		return {'FINISHED'}
@@ -560,14 +555,14 @@ class BGIS_OT_edit_osm_tag(Operator):
 	tag: StringProperty(name = "Tag",  description = "Specify the tag (examples : 'building', 'landuse=forest' ...)")
 
 	def invoke(self, context, event):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		self.tag = prefs.osmTags
 		if self.tag == '':
 			return {'CANCELLED'}
 		return context.window_manager.invoke_props_dialog(self)
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		tag = prefs.osmTags
 		tags = json.loads(prefs.osmTagsJson)
 		del tags[tags.index(tag)]
@@ -596,7 +591,7 @@ class BGIS_OT_add_dem_server(Operator):
 	def execute(self, context):
 		templates = ['{W}', '{E}', '{S}', '{N}']
 		if all([t in self.url for t in templates]):
-			prefs = context.preferences.addons[PKG].preferences
+			prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 			data = json.loads(prefs.demServerJson)
 			data.append( (self.url, self.name, self.desc) )
 			prefs.demServerJson = json.dumps(data)
@@ -613,7 +608,7 @@ class BGIS_OT_rmv_dem_server(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.demServer
 		if key != '':
 			data = json.loads(prefs.demServerJson)
@@ -630,7 +625,7 @@ class BGIS_OT_reset_dem_server(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		prefs.demServerJson = json.dumps(DEFAULT_DEM_SERVER)
 		context.area.tag_redraw()
 		return {'FINISHED'}
@@ -647,7 +642,7 @@ class BGIS_OT_edit_dem_server(Operator):
 	desc: StringProperty(name = "Description", description = "Add a description or comment about this remote datasource")
 
 	def invoke(self, context, event):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.demServer
 		if key == '':
 			return {'CANCELLED'}
@@ -657,7 +652,7 @@ class BGIS_OT_edit_dem_server(Operator):
 		return context.window_manager.invoke_props_dialog(self)
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.demServer
 		data = json.loads(prefs.demServerJson)
 		templates = ['{W}', '{E}', '{S}', '{N}']
@@ -680,7 +675,7 @@ class EditEnum():
 	'''
 
 	def __init__(self, enumName):
-		self.prefs = bpy.context.preferences.addons[PKG].preferences
+		self.prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		self.enumName = enumName
 		self.jsonName = enumName + 'Json'
 
@@ -726,7 +721,7 @@ class BGIS_OT_add_overpass_server(Operator):
 		return context.window_manager.invoke_props_dialog(self)#, width=300)
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		data = json.loads(prefs.overpassServerJson)
 		data.append( (self.url, self.name, self.desc) )
 		prefs.overpassServerJson = json.dumps(data)
@@ -742,7 +737,7 @@ class BGIS_OT_rmv_overpass_server(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.overpassServer
 		if key != '':
 			data = json.loads(prefs.overpassServerJson)
@@ -759,7 +754,7 @@ class BGIS_OT_reset_overpass_server(Operator):
 	bl_options = {'INTERNAL'}
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		prefs.overpassServerJson = json.dumps(DEFAULT_OVERPASS_SERVER)
 		context.area.tag_redraw()
 		return {'FINISHED'}
@@ -776,7 +771,7 @@ class BGIS_OT_edit_overpass_server(Operator):
 	desc: StringProperty(name = "Description", description = "Add a description or comment about this remote server")
 
 	def invoke(self, context, event):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.overpassServer
 		if key == '':
 			return {'CANCELLED'}
@@ -786,7 +781,7 @@ class BGIS_OT_edit_overpass_server(Operator):
 		return context.window_manager.invoke_props_dialog(self)
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		key = prefs.overpassServer
 		data = json.loads(prefs.overpassServerJson)
 		data = [entry for entry in data if entry[0] != key] #deleting
@@ -798,7 +793,6 @@ class BGIS_OT_edit_overpass_server(Operator):
 
 classes = [
 BGIS_OT_pref_show,
-BGIS_PREFS,
 BGIS_OT_add_predef_crs,
 BGIS_OT_rmv_predef_crs,
 BGIS_OT_reset_predef_crs,
@@ -828,7 +822,7 @@ def register():
 			bpy.utils.register_class(cls)
 
 	# set default cache folder
-	prefs = bpy.context.preferences.addons[PKG].preferences
+	prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 	if prefs.cacheFolder == '':
 		prefs.cacheFolder = APP_DATA
 

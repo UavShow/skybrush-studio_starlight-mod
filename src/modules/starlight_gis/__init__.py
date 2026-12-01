@@ -313,7 +313,7 @@ def register():
 				kmi = km.keymap_items.new(idname='view3d.map_start', type='NUMPAD_ASTERIX', value='PRESS')
 
 	#Setup prefs
-	preferences = bpy.context.preferences.addons[__package__].preferences
+	preferences = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 	logger.setLevel(logging.getLevelName(preferences.logLevel)) #will affect all child logger
 
 	#update core settings according to addon prefs

@@ -46,7 +46,7 @@ class IMPORTGIS_OT_dem_query(Operator):
 		return context.window_manager.invoke_props_dialog(self)#, width=350)
 
 	def draw(self,context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		layout = self.layout
 		row = layout.row(align=True)
 		row.prop(prefs, "demServer", text='Server')
@@ -60,7 +60,7 @@ class IMPORTGIS_OT_dem_query(Operator):
 
 	def execute(self, context):
 
-		prefs = bpy.context.preferences.addons[PKG].preferences
+		prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		scn = context.scene
 		geoscn = GeoScene(scn)
 		crs = SRS(geoscn.crs)

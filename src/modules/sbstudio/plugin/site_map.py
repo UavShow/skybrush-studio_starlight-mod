@@ -424,6 +424,8 @@ owns_gis = False
 
 
 def gis_preferences():
+    if gis_name == "starlight_gis":
+        return bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
     return bpy.context.preferences.addons[gis_name].preferences
 
 
@@ -432,9 +434,29 @@ def register():
     gis_name = next((item.module for item in bpy.context.preferences.addons
                      if item.module.lower().startswith('blendergis') and addon_utils.check(item.module)[1]),
                     'starlight_gis')
-    owns_gis = not addon_utils.check(gis_name)[1]
-    if owns_gis and addon_utils.enable(gis_name, default_set=True) is None:
-        raise RuntimeError('无法启用内置 BlenderGIS')
+    owns_gis = gis_name == "starlight_gis"
+    if owns_gis:
+        importlib.import_module(gis_name).register()
+    addons = bpy.context.preferences.addons
+    legacy = addons.get("starlight_gis")
+    if legacy is not None:
+        # Register the former preference ID briefly to read its stored values.
+        from starlight_gis.prefs import BGIS_PREFS
+
+        class LegacyGISPreferences(bpy.types.AddonPreferences):
+            bl_idname = "starlight_gis"
+            __annotations__ = BGIS_PREFS.__annotations__.copy()
+
+        bpy.utils.register_class(LegacyGISPreferences)
+        try:
+            if owns_gis:
+                target = gis_preferences()
+                for key in BGIS_PREFS.__annotations__:
+                    if legacy.preferences.is_property_set(key) and not target.is_property_set(key):
+                        setattr(target, key, getattr(legacy.preferences, key))
+        finally:
+            bpy.utils.unregister_class(LegacyGISPreferences)
+        addons.remove(legacy)
     for cls in classes:
         bpy.utils.register_class(cls)
     bpy.types.Scene.skybrush_site_map = PointerProperty(type=SiteMapSettings)
@@ -445,4 +467,4 @@ def unregister():
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)
     if owns_gis:
-        addon_utils.disable(gis_name, default_set=True)
+        importlib.import_module(gis_name).unregister()

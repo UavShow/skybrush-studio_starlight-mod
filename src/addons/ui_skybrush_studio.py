@@ -452,7 +452,6 @@ overlay_getters = (
 
 def register():
     from sbstudio.plugin import site_map
-    site_map.register()
     batch_emission.register()
     ai_design.register()
     register_translations(translations_dict)
@@ -470,8 +469,12 @@ def register():
     register_presets()
     register_state()
 
+    from starlight_gis.prefs import BGIS_PREFS
+    bpy.utils.register_class(BGIS_PREFS)
+    DroneShowAddonGlobalSettings.__annotations__["gis"] = PointerProperty(type=BGIS_PREFS)
     for custom_type in types:
         register_type(custom_type)
+    site_map.register()
     register_drone_max_scene_properties()
     register_quick_io_scene_properties()
     for operator in operators:
@@ -527,6 +530,10 @@ def unregister():
     unregister_drone_max_scene_properties()
     for custom_type in reversed(types):
         unregister_type(custom_type)
+
+    from starlight_gis.prefs import BGIS_PREFS
+    import bpy
+    bpy.utils.unregister_class(BGIS_PREFS)
 
     unregister_state()
     from sbstudio.plugin.panels.light_effects import unregister_swatches

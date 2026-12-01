@@ -433,7 +433,7 @@ class GEOSCENE_OT_set_crs(Operator):
 	"""
 
 	def draw(self,context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		layout = self.layout
 		row = layout.row(align=True)
 		#row.prop(self, "crsEnum", text='')
@@ -446,7 +446,7 @@ class GEOSCENE_OT_set_crs(Operator):
 
 	def execute(self, context):
 		geoscn = GeoScene(context.scene)
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		try:
 			geoscn.crs = prefs.predefCrs
 		except Exception as err:
@@ -623,7 +623,7 @@ def getLat(self):
 
 def setLon(self, lon):
 	geoscn = GeoScene()
-	prefs = bpy.context.preferences.addons[PKG].preferences
+	prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 	if geoscn.hasOriginGeo:
 		geoscn.updOriginGeo(lon, geoscn.lat, updObjLoc=prefs.lockObj)
 	else:
@@ -631,7 +631,7 @@ def setLon(self, lon):
 
 def setLat(self, lat):
 	geoscn = GeoScene()
-	prefs = bpy.context.preferences.addons[PKG].preferences
+	prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 	if geoscn.hasOriginGeo:
 		geoscn.updOriginGeo(geoscn.lon, lat, updObjLoc=prefs.lockObj)
 	else:
@@ -647,7 +647,7 @@ def getCrsy(self):
 
 def setCrsx(self, x):
 	geoscn = GeoScene()
-	prefs = bpy.context.preferences.addons[PKG].preferences
+	prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 	if geoscn.hasOriginPrj:
 		geoscn.updOriginPrj(x, geoscn.crsy, updObjLoc=prefs.lockObj)
 	else:
@@ -655,7 +655,7 @@ def setCrsx(self, x):
 
 def setCrsy(self, y):
 	geoscn = GeoScene()
-	prefs = bpy.context.preferences.addons[PKG].preferences
+	prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 	if geoscn.hasOriginPrj:
 		geoscn.updOriginPrj(geoscn.crsx, y, updObjLoc=prefs.lockObj)
 	else:
@@ -700,7 +700,7 @@ def georefManagerLayout(self, context):
 	wm = bpy.context.window_manager
 	geoscn = GeoScene(scn)
 
-	prefs = context.preferences.addons[PKG].preferences
+	prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 
 	if geoscn.isBroken:
 		layout.alert = True

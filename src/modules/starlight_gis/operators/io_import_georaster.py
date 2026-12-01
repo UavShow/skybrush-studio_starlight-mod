@@ -208,7 +208,7 @@ class IMPORTGIS_OT_georaster(Operator, ImportHelper):
 		return context.mode == 'OBJECT'
 
 	def execute(self, context):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 
 		bpy.ops.object.select_all(action='DESELECT')
 		#Get scene and some georef data

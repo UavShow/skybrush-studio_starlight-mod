@@ -28,7 +28,7 @@ PKG, SUBPKG = __package__.split('.', maxsplit=1)
 #https://developer.blender.org/T48873
 #https://developer.blender.org/T38489
 def getTags():
-	prefs = bpy.context.preferences.addons[PKG].preferences
+	prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 	tags = json.loads(prefs.osmTagsJson)
 	return tags
 
@@ -107,7 +107,7 @@ class OSM_IMPORT():
 
 	def enumTags(self, context):
 		items = []
-		##prefs = context.preferences.addons[PKG].preferences
+		##prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		##osmTags = json.loads(prefs.osmTagsJson)
 		#we need to use a global variable as workaround to enum callback bug (T48873, T38489)
 		for tag in OSMTAGS:
@@ -178,7 +178,7 @@ class OSM_IMPORT():
 
 
 	def build(self, context, result, dstCRS):
-		prefs = context.preferences.addons[PKG].preferences
+		prefs = context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		scn = context.scene
 		geoscn = GeoScene(scn)
 		scale = geoscn.scale #TODO
@@ -631,7 +631,7 @@ class IMPORTGIS_OT_osm_query(Operator, OSM_IMPORT):
 
 	def execute(self, context):
 
-		prefs = bpy.context.preferences.addons[PKG].preferences
+		prefs = bpy.context.preferences.addons["ui_skybrush_studio"].preferences.gis
 		scn = context.scene
 		geoscn = GeoScene(scn)
 		objs = context.selected_objects

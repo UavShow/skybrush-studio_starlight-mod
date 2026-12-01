@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 import bpy
+from bpy.app.translations import pgettext_iface as iface
 import numpy as np
 from bpy.props import CollectionProperty, BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
@@ -30,12 +31,12 @@ def user_library():
 
 def strokes(value):
     if not isinstance(value, list) or not 1 <= len(value) <= 128:
-        raise ValueError("每个图形需要 1 至 128 条笔画")
+        raise ValueError("Each pattern requires 1 to 128 strokes")
     result = []
     for line in value:
         a = np.asarray(line, dtype=float)
         if a.ndim != 2 or not 2 <= len(a) <= 512 or a.shape[1] not in (2, 3) or not np.isfinite(a).all() or np.abs(a).max() > 10000:
-            raise ValueError("笔画需要有限的二维或三维坐标")
+            raise ValueError("Stroke coordinates must be finite 2D or 3D points")
         # Input axes: horizontal, vertical, optional depth.
         if a.shape[1] == 2:
             a = np.column_stack((a, np.zeros(len(a))))
@@ -82,7 +83,7 @@ def store_reference(source):
 
 def reference_part(name):
     if Path(name).name != name:
-        raise ValueError("请选择资料库中的文件")
+        raise ValueError("Select a file from the library")
     source = reference_directory() / name
     mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
     if source.suffix.lower() in bpy.path.extensions_image:
@@ -103,7 +104,7 @@ def reference_part(name):
         url = "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
         return {"type": "image_url", "image_url": {"url": url}}
     if source.stat().st_size > 20 * 1024 * 1024:
-        raise ValueError("参考文件超过单次请求的 20 MiB，请选择较小的副本")
+        raise ValueError("Reference file exceeds 20 MiB. Select a smaller copy.")
     raw = source.read_bytes()
     try:
         content = raw.decode("utf-8-sig")
@@ -135,7 +136,7 @@ def refresh_models(prefs, context):
     url = prefs.ai_endpoint.strip().rstrip("/")
     key = prefs.ai_key.strip()
     if not url.startswith(("https://", "http://localhost:", "http://127.0.0.1:")):
-        _model_status = "请输入 HTTPS 或本机 API 地址"
+        _model_status = "Enter an HTTPS or localhost API URL"
         return
     result = queue.Queue()
 
@@ -148,7 +149,7 @@ def refresh_models(prefs, context):
                 models = json.load(reply)["data"]
             result.put((sorted({m["id"] for m in models if isinstance(m.get("id"), str)}), ""))
         except Exception as exc:
-            result.put(([], f"获取失败，可手动输入模型名称 · {exc}"))
+            result.put(([], str(exc)))
 
     def finish():
         global _model_request, _model_status
@@ -157,14 +158,15 @@ def refresh_models(prefs, context):
         models, error = result.get()
         _model_ids.extend(models)
         prefs.ai_model_cache = json.dumps(models)
-        _model_status = error or f"已获取 {len(models)} 个模型"
+        _model_status = (iface("Could not fetch models. Enter a model name manually · {}").format(error)
+                         if error else iface("Fetched {} models").format(len(models)))
         _model_request = None
         for window in bpy.context.window_manager.windows:
             for area in window.screen.areas:
                 area.tag_redraw()
         return None
 
-    _model_status = "正在获取模型…"
+    _model_status = "Fetching models…"
     _model_request = finish
     bpy.app.timers.register(finish, persistent=True)
     threading.Thread(target=fetch, daemon=True).start()
@@ -172,7 +174,7 @@ def refresh_models(prefs, context):
 
 class RefreshModels(bpy.types.Operator):
     bl_idname = "skybrush.ai_refresh_models"
-    bl_label = "刷新模型列表"
+    bl_label = "Refresh model list"
 
     def execute(self, context):
         refresh_models(context.preferences.addons["ui_skybrush_studio"].preferences, context)
@@ -190,7 +192,7 @@ def pack_path():
 
 class LoadPack(bpy.types.Operator, ImportHelper):
     bl_idname = "skybrush.ai_load_pack"
-    bl_label = "加载设计数据包"
+    bl_label = "Load design data pack"
     filename_ext = ".json"
     filter_glob: StringProperty(default="*.json", options={'HIDDEN'})
 
@@ -198,18 +200,18 @@ class LoadPack(bpy.types.Operator, ImportHelper):
         try:
             data = json.loads(Path(self.filepath).read_text(encoding="utf-8-sig"))
             if data.get("version") != 1 or not isinstance(data.get("examples"), list):
-                raise ValueError("需要 version=1 和 examples 数组")
+                raise ValueError("Expected version=1 and an examples array")
             content = json.dumps(data, ensure_ascii=False)
             if len(content) > 100000:
-                raise ValueError("样本包超过 10 万字符")
+                raise ValueError("Data pack exceeds 100,000 characters")
             dest = pack_path()
             temp = dest.with_suffix(".tmp")
             temp.write_text(content, encoding="utf-8")
             temp.replace(dest)
         except (AttributeError, OSError, ValueError) as exc:
-            self.report({'ERROR'}, str(exc))
+            self.report({'ERROR'}, iface(str(exc)))
             return {'CANCELLED'}
-        self.report({'INFO'}, f"已加载 {len(data['examples'])} 个设计样本")
+        self.report({'INFO'}, iface("Loaded {} design examples").format(len(data['examples'])))
         return {'FINISHED'}
 
 
@@ -250,7 +252,7 @@ def font_lines(text, settings):
             contours.append(np.asarray(line))
         evaluated.to_mesh_clear()
         if not contours:
-            raise ValueError("字体没有可用轮廓")
+            raise ValueError("Font has no usable outlines")
         return contours
     finally:
         bpy.data.objects.remove(obj, do_unlink=True)
@@ -286,7 +288,7 @@ class ReferencePhoto(bpy.types.PropertyGroup):
 
 class AddPhotos(bpy.types.Operator, ImportHelper):
     bl_idname = "skybrush.ai_add_photos"
-    bl_label = "添加参考图"
+    bl_label = "Add reference images"
     files: CollectionProperty(type=bpy.types.OperatorFileListElement, options={'HIDDEN','SKIP_SAVE'})
     directory: StringProperty(subtype='DIR_PATH')
     filter_glob: StringProperty(default=";".join("*" + ext for ext in sorted(bpy.path.extensions_image)), options={'HIDDEN'})
@@ -297,10 +299,10 @@ class AddPhotos(bpy.types.Operator, ImportHelper):
         for path in paths:
             try:
                 if path.suffix.lower() not in bpy.path.extensions_image or not path.is_file():
-                    raise ValueError(f"无法添加图片 {path.name}")
+                    raise ValueError(iface("Could not add image {}").format(path.name))
                 name = store_reference(path)
             except (OSError, ValueError) as exc:
-                self.report({'WARNING'}, str(exc))
+                self.report({'WARNING'}, iface(str(exc)))
                 continue
             photos.add().name = name
         return {'FINISHED'}
@@ -308,7 +310,7 @@ class AddPhotos(bpy.types.Operator, ImportHelper):
 
 class RemovePhoto(bpy.types.Operator):
     bl_idname = "skybrush.ai_remove_photo"
-    bl_label = "移除此参考图"
+    bl_label = "Remove reference image"
     index: IntProperty()
 
     def execute(self, context):
@@ -319,30 +321,30 @@ class RemovePhoto(bpy.types.Operator):
 
 
 class AISettings(bpy.types.PropertyGroup):
-    count: IntProperty(name="无人机数量", default=64, min=2, max=1000)
-    dimension: EnumProperty(name="队形维度", items=[(x,x,"") for x in ("2D","2.5D","3D")])
-    spacing: FloatProperty(name="最小间距 (m)", default=2, min=0.1)
-    xy_speed: FloatProperty(name="XY 速度上限 (m/s)", default=4.5, min=0.01)
-    z_speed: FloatProperty(name="Z 速度上限 (m/s)", default=2, min=0.01)
-    speed: FloatProperty(name="合速度上限 (m/s)", default=5, min=0.01)
-    accel: FloatProperty(name="加速度上限 (m/s²)", default=3, min=0.01)
-    seconds: FloatProperty(name="片段时长 (s)", default=10, min=0.2, max=600)
-    rig: BoolProperty(name="生成可编辑骨架")
-    prompt: StringProperty(name="输入自然语言生成设计稿", options={'TEXTEDIT_UPDATE'}, update=typed_prompt)
-    transcript: StringProperty(name="对话记录")
-    max_x: FloatProperty(name="最大长度 X (m)，0 为不限", min=0)
-    max_y: FloatProperty(name="最大宽度 Y (m)，0 为不限", min=0)
-    max_z: FloatProperty(name="最大高度 Z (m)，0 为不限", min=0)
-    height: FloatProperty(name="图案中心高度 (m)", default=100)
-    font_path: StringProperty(name="上传自定义字体", subtype='FILE_PATH')
-    font_choice: StringProperty(name="选择字体", search=font_search, update=select_font)
-    font_size: FloatProperty(name="字号 (m)", default=30, min=0.1)
-    font_spacing: FloatProperty(name="字符间距", default=7.5, min=0.1)
-    font_align: EnumProperty(name="文字对齐", default="CENTER", items=[('LEFT','左对齐',''),('CENTER','居中',''),('RIGHT','右对齐','')])
+    count: IntProperty(name="Drone count", default=64, min=2, max=1000)
+    dimension: EnumProperty(name="Formation dimension", items=[(x,x,"") for x in ("2D","2.5D","3D")])
+    spacing: FloatProperty(name="Minimum spacing (m)", default=2, min=0.1)
+    xy_speed: FloatProperty(name="XY speed limit (m/s)", default=4.5, min=0.01)
+    z_speed: FloatProperty(name="Z speed limit (m/s)", default=2, min=0.01)
+    speed: FloatProperty(name="Total speed limit (m/s)", default=5, min=0.01)
+    accel: FloatProperty(name="Acceleration limit (m/s²)", default=3, min=0.01)
+    seconds: FloatProperty(name="Segment duration (s)", default=10, min=0.2, max=600)
+    rig: BoolProperty(name="Generate editable armature")
+    prompt: StringProperty(name="Describe your design", options={'TEXTEDIT_UPDATE'}, update=typed_prompt)
+    transcript: StringProperty(name="Chat history")
+    max_x: FloatProperty(name="Maximum X length (m), 0 for unlimited", min=0)
+    max_y: FloatProperty(name="Maximum Y width (m), 0 for unlimited", min=0)
+    max_z: FloatProperty(name="Maximum Z height (m), 0 for unlimited", min=0)
+    height: FloatProperty(name="Pattern center altitude (m)", default=100)
+    font_path: StringProperty(name="Upload custom font", subtype='FILE_PATH')
+    font_choice: StringProperty(name="Select font", search=font_search, update=select_font)
+    font_size: FloatProperty(name="Font size (m)", default=30, min=0.1)
+    font_spacing: FloatProperty(name="Character spacing", default=7.5, min=0.1)
+    font_align: EnumProperty(name="Text alignment", default="CENTER", items=[('LEFT','Align left',''),('CENTER','Align center',''),('RIGHT','Align right','')])
     photos: CollectionProperty(type=ReferencePhoto)
-    reference: StringProperty(name="参考素材", search=reference_names)
-    output: EnumProperty(name="输出形式", items=[
-        ("EMPTY", "空物体 · 纯轴", ""), ("WIRE", "带线的顶点模型", "")])
+    reference: StringProperty(name="Reference asset", search=reference_names)
+    output: EnumProperty(name="Output geometry", items=[
+        ("EMPTY", "Empty · Plain Axes", ""), ("WIRE", "Vertices and edges", "")])
     draft: StringProperty()
     history: StringProperty(default="[]")
     status: StringProperty()
@@ -350,7 +352,7 @@ class AISettings(bpy.types.PropertyGroup):
 
 class ImportAssets(bpy.types.Operator, ImportHelper):
     bl_idname = "skybrush.ai_import_assets"
-    bl_label = "导入字形与图案"
+    bl_label = "Import glyphs and patterns"
     filename_ext = ""
 
     def execute(self, context):
@@ -363,7 +365,7 @@ class ImportAssets(bpy.types.Operator, ImportHelper):
                     if isinstance(candidate, dict) and candidate:
                         for name, lines in candidate.items():
                             if not name.strip():
-                                raise ValueError("素材需要名称")
+                                raise ValueError("Asset needs a name")
                             strokes(lines)
                         data = candidate
                 except (ValueError, TypeError):
@@ -371,7 +373,7 @@ class ImportAssets(bpy.types.Operator, ImportHelper):
             if data is None:
                 name = store_reference(source)
                 context.scene.starlight_ai.reference = name
-                self.report({'INFO'}, f"已导入并选中 {name}")
+                self.report({'INFO'}, iface("Imported and selected {}").format(name))
                 return {'FINISHED'}
             path = user_library()
             saved = json.loads(path.read_text()) if path.exists() else {}
@@ -380,9 +382,9 @@ class ImportAssets(bpy.types.Operator, ImportHelper):
             temp.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
             temp.replace(path)
         except (ValueError, TypeError, OSError) as exc:
-            self.report({'ERROR'}, str(exc))
+            self.report({'ERROR'}, iface(str(exc)))
             return {'CANCELLED'}
-        self.report({'INFO'}, f"已导入 {len(data)} 个素材")
+        self.report({'INFO'}, iface("Imported {} assets").format(len(data)))
         return {'FINISHED'}
 
 
@@ -390,13 +392,13 @@ def geometry(plan, settings, *, with_edges=False):
     assets = library()
     names = plan.get("assets", [])
     if not isinstance(names, list) or len(names) > 32:
-        raise ValueError("素材序列无效")
+        raise ValueError("Invalid asset sequence")
     lines = []
     offset = 0
     use_font = bool(settings.font_path and plan.get("text"))
     for name in ([] if use_font else names):
         if name not in assets:
-            raise ValueError(f"缺少素材 {name}")
+            raise ValueError(iface("Missing asset {}").format(name))
         glyph = strokes(assets[name])
         pts = np.vstack(glyph)
         size = max(np.ptp(pts, axis=0).max(), 1e-8)
@@ -410,7 +412,7 @@ def geometry(plan, settings, *, with_edges=False):
     lengths = [np.linalg.norm(np.diff(line, axis=0), axis=1) for line in lines]
     total = sum(x.sum() for x in lengths)
     if total <= 0:
-        raise ValueError("素材笔画没有长度")
+        raise ValueError("Asset strokes have zero length")
     candidates = []
     stroke_ends = []
     for line, distances in zip(lines, lengths):
@@ -435,15 +437,15 @@ def geometry(plan, settings, *, with_edges=False):
         index = int(distances.argmax())
         gap = distances[index]
         if gap < 1e-8:
-            raise ValueError("有效点位不足，请更换素材")
+            raise ValueError("Too few usable points. Select another asset.")
         indices.append(index)
     scale = settings.spacing * 1.0001 / gap
     if use_font and scale > 1.001:
-        raise ValueError("当前字号无法满足最小间距，请增大字号或减少点位")
+        raise ValueError("Increase the font size or reduce the point count to meet minimum spacing")
     pts = points[indices] * (1 if use_font else scale)
     for span, limit in zip(np.ptp(pts, axis=0), (settings.max_x, settings.max_y, settings.max_z)):
         if limit and span > limit + 1e-6:
-            raise ValueError("图案超出尺寸上限，请调整尺寸、点位数或最小间距")
+            raise ValueError("Pattern exceeds size limits. Adjust dimensions, point count or spacing.")
     pts -= (pts.max(axis=0) + pts.min(axis=0)) / 2
     if with_edges:
         lookup = {idx: i for i, idx in enumerate(indices)}
@@ -465,7 +467,7 @@ def geometry(plan, settings, *, with_edges=False):
 def motion(plan, settings, duration):
     delta = np.asarray(plan.get("move", [0,0,0]), dtype=float)
     if delta.shape != (3,) or not np.isfinite(delta).all() or np.abs(delta).max() > 10000:
-        raise ValueError("位移动画参数无效")
+        raise ValueError("Invalid translation animation parameters")
     # Cubic smoothstep on [0,T]: max speed 1.5/T, max acceleration 6/T².
     dist = np.linalg.norm(delta)
     ratio = max(1, 1.5*np.linalg.norm(delta[:2])/(duration*settings.xy_speed),
@@ -479,7 +481,7 @@ def request_plan(url, key, model, messages, responses, db_url="", db_key=""):
         if db_url:
             try:
                 if not db_url.startswith(("https://", "http://localhost:", "http://127.0.0.1:")):
-                    raise ValueError("文字算法地址无效")
+                    raise ValueError("Invalid lettering algorithm URL")
                 content = messages[-1]["content"]
                 query = json.loads(content if isinstance(content, str) else content[0]["text"])
                 data = {"query": query["prompt"], "constraints": query["constraints"]}
@@ -500,7 +502,7 @@ def request_plan(url, key, model, messages, responses, db_url="", db_key=""):
             except (OSError, ValueError, TypeError, AttributeError):
                 pass
         if not model.strip() or not url.startswith(("https://", "http://localhost:", "http://127.0.0.1:")):
-            raise ValueError("文字算法未求解，请配置备用模型")
+            raise ValueError("Lettering solver found no solution. Configure a fallback model.")
         body = json.dumps(dict(model=model, messages=messages)).encode()
         req = urllib.request.Request(url, data=body, headers={
             "Content-Type":"application/json"})
@@ -513,7 +515,7 @@ def request_plan(url, key, model, messages, responses, db_url="", db_key=""):
             content = content.split("\n",1)[1].rsplit("```",1)[0]
         plan = json.loads(content)
         if not isinstance(plan, dict) or not isinstance(plan.get("name"), str):
-            raise ValueError("回复缺少设计名称")
+            raise ValueError("Response is missing a design name")
         responses.put((plan, ""))
     except Exception as exc:
         responses.put((None, str(exc)))
@@ -521,19 +523,19 @@ def request_plan(url, key, model, messages, responses, db_url="", db_key=""):
 
 class Generate(bpy.types.Operator):
     bl_idname = "skybrush.ai_generate"
-    bl_label = "生成设计稿"
+    bl_label = "Generate design"
 
     def execute(self, context):
         scene = context.scene
         settings = scene.starlight_ai
         addon = context.preferences.addons.get("ui_skybrush_studio")
         if addon is None:
-            self.report({'ERROR'}, "请在偏好设置中启用 Starlight 并配置模型 API")
+            self.report({'ERROR'}, "Enable Starlight and configure the model API in Preferences")
             return {'CANCELLED'}
         prefs = addon.preferences
         url = prefs.ai_endpoint.strip().rstrip("/")
         if not settings.prompt.strip():
-            self.report({'ERROR'}, "请填写 API 地址、模型名称和设计描述")
+            self.report({'ERROR'}, "Enter the API URL, model name and design description")
             return {'CANCELLED'}
         token = scene.session_uid
         if token in _jobs:
@@ -581,22 +583,22 @@ class Generate(bpy.types.Operator):
                     target.history = json.dumps(history,ensure_ascii=False)
                     window = next((w for w in bpy.context.window_manager.windows if w.scene == current), None)
                     if window is None:
-                        raise ValueError("原场景已关闭，请切回该场景再生成")
+                        raise ValueError("Switch back to the original scene and generate again")
                     with bpy.context.temp_override(window=window):
                         if bpy.ops.skybrush.ai_apply() != {'FINISHED'}:
-                            raise ValueError("创建设计稿失败")
-                    target.status += f" · 用时 {time.monotonic()-started:.1f} 秒"
+                            raise ValueError("Could not create the design")
+                    target.status += " · " + iface("Elapsed {:.1f} s").format(time.monotonic()-started)
                 except (RuntimeError, OSError, TypeError, ValueError, KeyError) as exc:
-                    target.status = str(exc)
-                target.transcript += "\nAi助手 · " + target.status + "\n"
+                    target.status = iface(str(exc))
+                target.transcript += f"\n{iface('AI Assistant')} · " + target.status + "\n"
                 for window in bpy.context.window_manager.windows:
                     for area in window.screen.areas:
                         if area.type == 'VIEW_3D':
                             area.tag_redraw()
             return None
         _jobs[token] = finish
-        settings.status = "已收到，正在运算…"
-        settings.transcript += "\n我 · " + prompt + "\n"
+        settings.status = "Generating design…"
+        settings.transcript += f"\n{iface('You')} · " + prompt + "\n"
         settings.prompt = ""
         bpy.app.timers.register(finish, persistent=True)
         threading.Thread(target=request_plan,args=(url+"/chat/completions",prefs.ai_key,
@@ -606,7 +608,7 @@ class Generate(bpy.types.Operator):
 
 class Apply(bpy.types.Operator):
     bl_idname = "skybrush.ai_apply"
-    bl_label = "追加到故事板"
+    bl_label = "Append to storyboard"
     bl_options = {'REGISTER','UNDO'}
 
     @classmethod
@@ -623,7 +625,7 @@ class Apply(bpy.types.Operator):
             pts, edges = geometry(plan, settings, with_edges=True)
             delta = motion(plan, settings, (frames-1)/fps)
         except (ValueError, KeyError, TypeError) as exc:
-            self.report({'ERROR'}, str(exc))
+            self.report({'ERROR'}, iface(str(exc)))
             return {'CANCELLED'}
 
         wire = settings.output == 'WIRE'
@@ -687,23 +689,32 @@ class Apply(bpy.types.Operator):
                 b.handle_left = (last-(last-first)/3, b.co.y)
                 curve.update()
         scene.frame_set(first)
-        settings.status = f"已追加 {formation.name} · {len(pts)} 架"
+        settings.status = iface("Added {} · {} drones").format(formation.name, len(pts))
         return {'FINISHED'}
 
 
 class MigrateChat(bpy.types.Operator):
     bl_idname = "skybrush.ai_migrate_chat"
-    bl_label = "显示旧对话"
+    bl_label = "Show previous conversation"
 
     def execute(self, context):
         settings = context.scene.starlight_ai
-        settings.transcript = "\n".join(f"我 · {q}\nAi助手 · {a}" for q,a in json.loads(settings.history))
+        settings.transcript = "\n".join(f"{iface('You')} · {q}\n{iface('AI Assistant')} · {a}" for q,a in json.loads(settings.history))
         return {'FINISHED'}
+
+
+
+def draw_chat_field(layout, settings, prop, lines, placeholder=""):
+    if hasattr(layout, "textbox"):
+        layout.textbox(settings, prop, initial_visible_lines=lines, placeholder=placeholder)
+    else:
+        layout.prop(settings, prop, text="")
+
 
 
 class AIPanel(bpy.types.Panel):
     bl_idname = "VIEW3D_PT_starlight_ai"
-    bl_label = "Ai助手"
+    bl_label = "AI Assistant"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = "Formations"
@@ -721,14 +732,14 @@ class AIPanel(bpy.types.Panel):
         controls.enabled = context.scene.session_uid not in _jobs
         controls.prop(s, "count")
         controls.prop(s, "dimension")
-        for fields in ((("spacing","间距 (m)"),("xy_speed","XY (m/s)"),("z_speed","Z (m/s)")),
-                       (("speed","合速度 (m/s)"),("accel","加速度 (m/s²)"),("seconds","时长 (s)"))):
+        for fields in ((("spacing","Spacing (m)"),("xy_speed","XY (m/s)"),("z_speed","Z (m/s)")),
+                       (("speed","Speed (m/s)"),("accel","Acceleration (m/s²)"),("seconds","Duration (s)"))):
             row = controls.row(align=True)
             for prop, label in fields:
                 row.prop(s, prop, text=label)
         controls.prop(s, "rig")
         row = controls.row(align=True)
-        for prop, label in (("max_x","长 X"),("max_y","宽 Y"),("max_z","高 Z"),("height","中心高")):
+        for prop, label in (("max_x","Length X"),("max_y","Width Y"),("max_z","Height Z"),("height","Center altitude")):
             row.prop(s, prop, text=label)
         row = controls.row(align=True)
         row.prop(s, "font_path")
@@ -741,23 +752,19 @@ class AIPanel(bpy.types.Panel):
         layout.prop(s, "reference")
         layout.operator(LoadPack.bl_idname, icon='IMPORT')
         if s.transcript or s.history != "[]":
-            layout.label(text="对话记录")
+            layout.label(text="Chat history")
             if not s.transcript:
                 layout.operator(MigrateChat.bl_idname)
             else:
-                layout.textbox(s, "transcript", text="", initial_visible_lines=8)
+                draw_chat_field(layout, s, "transcript", 8)
         row = layout.row(align=True)
-        row.label(text="输入自然语言生成设计稿")
+        row.label(text="Describe your design")
         row.operator(AddPhotos.bl_idname, icon='IMAGE_DATA')
         for index, photo in enumerate(s.photos):
             row = layout.row(align=True)
             row.label(text=photo.name, icon='IMAGE_DATA')
             row.operator(RemovePhoto.bl_idname, text="", icon='X').index = index
-        if hasattr(layout, "textbox"):
-            layout.textbox(s, "prompt", text="", initial_visible_lines=7,
-                           placeholder="描述想要的文字、图案或动画…")
-        else:
-            layout.prop(s, "prompt", text="")
+        draw_chat_field(layout, s, "prompt", 7, "Describe the text, pattern or animation…")
 
         layout.operator(Generate.bl_idname)
         if s.status:

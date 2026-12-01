@@ -179,12 +179,12 @@ class DroneShowAddonGlobalSettings(AddonPreferences):
         default=False,
     )
 
-    ai_endpoint = StringProperty(name="AI API 基础地址", default="https://api.openai.com/v1", description="兼容 Chat Completions 的基础地址，例如 https://host/v1", update=ai_endpoint_updated)
-    ai_database_url = StringProperty(name="文字算法 API 地址")
-    ai_database_key = StringProperty(name="文字算法密钥", subtype="PASSWORD")
+    ai_endpoint = StringProperty(name="AI API base URL", default="https://api.openai.com/v1", description="Chat Completions compatible base URL, e.g. https://host/v1", update=ai_endpoint_updated)
+    ai_database_url = StringProperty(name="Lettering algorithm API URL")
+    ai_database_key = StringProperty(name="Lettering algorithm API key", subtype="PASSWORD")
     ai_model_cache = StringProperty(options={"HIDDEN"})
-    ai_model = StringProperty(name="选择或输入模型", search=ai_model_names)
-    ai_key = StringProperty(name="AI API 密钥", subtype="PASSWORD", update=ai_key_updated)
+    ai_model = StringProperty(name="Select or enter a model", search=ai_model_names)
+    ai_key = StringProperty(name="AI API key", subtype="PASSWORD", update=ai_key_updated)
 
     def draw(self, context: Context) -> None:
         layout = self.layout
